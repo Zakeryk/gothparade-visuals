@@ -135,6 +135,27 @@ export function direct(a, scenes, key, seed = 7) {
   return cuts;
 }
 
+// Shuffle: the show changes direction every 2 to 4 phrases, always on a phrase, never the same one twice running.
+export function shuffled(a, scenes, seed) {
+  const r = rng(seed * 3571 + 19), keys = Object.keys(DIRECTIONS), all = keys.map(k => direct(a, scenes, k, seed)), out = [], B = a.blocks, tiny = a.p * 1.5; r(); let was = -1;
+  for (let i = 0; i < B.length;) {
+    const j = Math.min(B.length, i + 2 + Math.floor(r() * 3)), t0 = i ? B[i].t : 0, t1 = j < B.length ? B[j].t : Infinity; let k; do k = Math.floor(r() * keys.length); while (k === was); was = k; i = j;
+    const part = all[k].map(c => ({ ...c, dir: keys[k] })).filter(c => c.t + c.len > t0 + .01 && c.t < t1 - .01); if (!part.length) continue;
+    for (const c of part) { const end = Math.min(c.t + c.len, t1); c.t = Math.max(c.t, t0); c.len = end - c.t; }
+    if (part.length > 1 && part[0].len < tiny) { const [x] = part.splice(0, 1); part[0].len += part[0].t - x.t; part[0].t = x.t; } // no scraps where two directions meet
+    if (part.length > 1 && part.at(-1).len < tiny) { const x = part.pop(); part.at(-1).len += x.len; }
+    Object.assign(part[0], { join: false, melt: 0 }); out.push(...part);
+  }
+  // half the directions barely show him, so he is owed a cut whenever he has been gone for 40 beats
+  let gone = 0, k = 0; for (const c of out) { if (!c.him && !c.tile && gone > 40 * a.p && c.len > a.p * 1.9 && c.len < a.p * 9) Object.assign(c, { him: true, trip: 0, split: 0 }); gone = c.him ? 0 : gone + c.len; c.take = k; c.stage = [0, 1, 4, 2, 0, 3][k % 6]; if (c.him) k++; }
+  return out;
+}
+// Any medium on any picture. A third keep the one their direction chose; a morph may change medium where two links meet.
+export function reshade(cuts, seed) {
+  const r = rng(seed * 6151 + 29), pool = [...LOOKS.keys(), POSTER]; r(); let look = -1;
+  for (const c of cuts) { if (c.join && r() < .6) { c.look = look; continue; } c.look = look = r() < .34 ? c.look : any(r, pool.filter(k => k !== look)); if (c.look2 === look) c.look2 = look === TOPO ? 3 : TOPO; }
+}
+
 // ---------- the machine's temper ----------
 // At most one takeover of the whole picture per beat (2.6 a second here). Kick brightness and bursts come on top, so this is no
 // promise of a photosensitivity-safe show: check.py screens renders. Mostly a flip: 2 to 5 frames in another medium, right on the hit.
@@ -528,7 +549,7 @@ export class Engine {
     s.aspect = w / h; this.upload(s.tex, s.src); this.scenes.push(s); return s;
   }
   remove(i) { const [s] = this.scenes.splice(i, 1); this.gl.deleteTexture(s.tex); if (s.pack) { this.gl.deleteTexture(s.tex2); s.bmp.forEach(b => b.close()); } }
-  load(a, key, seed) { this.a = a; this.key = key; this.cuts = this.scenes.length ? direct(a, this.scenes, key, seed) : []; this.lastT = -1; }
+  load(a, key, seed, shade) { this.a = a; this.key = key; this.cuts = !this.scenes.length ? [] : key === 'shuffle' ? shuffled(a, this.scenes, seed) : direct(a, this.scenes, key, seed); if (shade) reshade(this.cuts, seed); this.lastT = -1; }
   at(t) { let lo = 0, hi = this.cuts.length - 1; while (lo < hi) { const m = lo + hi + 1 >> 1; this.cuts[m].t <= t ? lo = m : hi = m - 1; } return lo; }
   drive(t) { const D = this.a.drive, x = clamp(t * FPS, 0, D.length - 1.001), i = Math.floor(x); return D[i] + (D[i + 1] - D[i]) * (x - i); }
   playhead(s, c, t) { const a = this.drive(c.t), b = this.drive(c.t + c.len), m = this.set.motion, k = clamp((this.drive(t) - a) / (b - a || 1)), l = clamp((t - c.t) / c.len); const u = (l + (k - l) * Math.min(1, m)) * (s.curve ? s.curve.length - 1 : 1); if (!s.curve) return u * (s.pack.length - 1); const i = Math.min(s.curve.length - 2, Math.floor(u)); return s.curve[i] + (s.curve[i + 1] - s.curve[i]) * (u - i); }
@@ -568,7 +589,7 @@ precision highp float; in vec2 v; out vec4 o; uniform vec4 uL[24]; uniform int u
   }
   paint(t) {
     const { gl, a, set } = this; if (!a || !this.cuts.length) return;
-    const W = this.canvas.width, H = this.canvas.height, asp = W / H, i = this.at(t), c = this.cuts[i], b = this.cuts[i - 1] || c, d = DIRECTIONS[this.key];
+    const W = this.canvas.width, H = this.canvas.height, asp = W / H, i = this.at(t), c = this.cuts[i], b = this.cuts[i - 1] || c, key = c.dir || this.key, d = DIRECTIONS[key];
     const f = Math.min(a.kick.length - 1, Math.floor(t * FPS)), lv = [.45, .75, 1][c.level], kick = a.kick[f] * lv * set.motion, s = this.scenes[c.s], sb = this.scenes[b.s];
     if (!s || !sb) return;
     const dt = this.lastT < 0 || t < this.lastT || t - this.lastT > .3 ? 0 : t - this.lastT; this.lastT = t;
@@ -623,7 +644,7 @@ precision highp float; in vec2 v; out vec4 o; uniform vec4 uL[24]; uniform int u
     if (flip === 1) { ev.kind = 1; ev.p = .5; } else if (flip && flip < 12) look = flip === look ? TOPO : flip;
     if (said?.shades) look = 6;
     const post = (rect, src, lk, inset) => { gl.useProgram(P.P); gl.uniform4f(u.uSrc, ...src); gl.uniform1i(u.uLook, lk); F2('uInset', inset); this.draw(P, rect); };
-    gl.uniform1i(u.uLook2, c.look2 || 0); gl.uniform1i(u.uFx, c.fx || 0); gl.uniform1i(u.uSplit, split); F2('uSx', sweep); F2('uOwn', s.print ? this.key === 'toner' ? 2 : 3 : s.own ? 1 : 0); F2('uCt', (beat % 4) / 1.5); F2('uCs', Math.floor(beat / 4) * .381 % 1);
+    gl.uniform1i(u.uLook2, c.look2 || 0); gl.uniform1i(u.uFx, c.fx || 0); gl.uniform1i(u.uSplit, split); F2('uSx', sweep); F2('uOwn', s.print ? key === 'toner' ? 2 : 3 : s.own ? 1 : 0); F2('uCt', (beat % 4) / 1.5); F2('uCs', Math.floor(beat / 4) * .381 % 1);
     gl.uniform1i(u.uEv, ev.kind); const aim = ev.kind > 5 ? ev.seed : this.aimKey; if (this.aimKey !== aim) { this.aimKey = aim; this.aimAt = this.busiest(dst); } gl.uniform2f(u.uAim, ...(this.aimAt || [.5, .5])); F2('uEvP', ev.p); F2('uEvS', ev.seed); F2('uAct', c.flow ? 0 : ev.act);
     // Strobe. Every beat of a drop gets one negative flip (2.6 a second here). 8th-note bursts (5 a second) run around every drop
     // and in short runs between them, see strobe(), and only with Strobe above half: that rate can trigger photosensitive seizures, so it stays a choice.
@@ -639,7 +660,7 @@ precision highp float; in vec2 v; out vec4 o; uniform vec4 uL[24]; uniform int u
     if (set.boxes && c.boxes && !ridecam && !run.g && !crest && !said) {
       const n = Math.floor(beat / 4), g = rng(n * 607 + 5 + SHOW * 17); g(); const kind = can && g() < .65 ? KINDS[Math.floor(g() * KINDS.length)] : 0; // the scanner sees shadows
       this.scan(c, look, !kind ? post : (rect, src, lk, inset) => { if (inset !== 1 || lk === 14) return post(rect, src, lk, inset); this.shadow(t, i, c, dst, kind, s.carve || 0, rect, src); gl.useProgram(this.pP.P); [dst.t, this.logo, this.mask[1].t, this.words?.tex || this.logo].forEach((x, n) => { gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, x); }); gl.activeTexture(gl.TEXTURE0); }, dst, beat, asp, dt); }
-    if (set.boxes && a.L && !ridecam && !run.g && !crest && !said) { this.scopes(a, t, beat, look, asp, dst, post); this.gauges(a, t, beat, look, asp); }
+    if (set.boxes && a.L && !ridecam && !run.g && !crest && !said) { this.scopes(a, t, beat, look, asp, dst, post); this.gauges(a, t, beat, look, asp, dst, c.level, T || look === POSTER); }
     if (run.g && !said?.loud) this.spawn(run, look, asp, kick);
     if (run.g || nx && left < a.p) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.self); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, W, H); } // the machine keeps a copy of its own screen
   }
@@ -675,25 +696,40 @@ precision highp float; in vec2 v; out vec4 o; uniform vec4 uL[24]; uniform int u
       const db = 10 * Math.log10((p * p + q * q - c * p * q) / 65536 + 1e-12) + 3 * Math.log2(f / 35); out[s * 24 + k] = Math.max(clamp((db + 44) / 46), out[s * 24 + k] * back); } });
     return out;
   }
-  // The raw sound in thin lines: stereo map (left against right, turned 45 degrees), spectrum, both channels' waveform.
-  // About a quarter of the show, in a corner away from the scan windows.
-  gauges(a, t, beat, look, asp) {
-    const n = Math.floor(beat / 8), k = rng(n * 59 + 23 + SHOW * 157), off = (k(), Math.floor(k() * 5) / 2), len = [0, 3, 4, 6, 4, 6, 3][Math.floor(k() * 7)], x = beat - n * 8 - off; if (x < 0 || x > len || !len) { this.scopeAt = null; return; }
-    const H = asp < .9 ? .11 : asp < 1.3 ? .13 : .17, sq = H / asp, W = sq * 2.7, gap = sq * .12, m = .03, open = 1 - Math.pow(1 - clamp(Math.min(x, len - x) / .45), 3);
-    if (this.scopeAt?.n !== n) { const wins = this.win.filter(Boolean).flatMap(w => [w.d && [w.d[0] + w.w / 2, w.d[1] + .12], w.pos && [w.pos[0] / TW, w.pos[1] / TH]].filter(Boolean)), far = p => Math.min(2, ...wins.map(q => Math.hypot(p[0] + W / 2 - q[0], p[1] + H / 2 - q[1])));
-      this.scopeAt = { n, at: [[m, m * asp], [1 - m - W, m * asp], [m, 1 - m * asp - H], [1 - m - W, 1 - m * asp - H]].map(p => [far(p) + k() * .4, p]).sort((p, q) => q[0] - p[0])[0][1] }; }
-    const [X, Y] = this.scopeAt.at, back = [], main = [], dim = [], y = v => Y + H * (.5 + (v - .5) * open), i0 = Math.max(0, Math.min(a.L.length - 2048, Math.floor(t * a.rate) - 1024)), at = (c, k) => c[i0 + k] || 0;
-    const win = (x0, w, lo, hi) => { back.push(x0, y(lo), x0 + w, y(lo), x0, y(hi), x0, y(hi), x0 + w, y(lo), x0 + w, y(hi)); for (const [p, q, P, Q] of [[0, lo, 1, lo], [1, lo, 1, hi], [1, hi, 0, hi], [0, hi, 0, lo]]) this.stroke(dim, x0 + p * w, y(q), x0 + P * w, y(Q), 1); };
-    const plot = (pts, w = 1) => pts.forEach((p, k) => k && this.stroke(main, pts[k - 1][0], y(pts[k - 1][1]), p[0], y(p[1]), w));
-    win(X, sq, 0, 1); this.stroke(dim, X, y(0), X + sq, y(1), .5); this.stroke(dim, X, y(1), X + sq, y(0), .5);
-    plot(Array.from({ length: 420 }, (_, k) => { const l = at(a.L, k * 4), r = at(a.R, k * 4); return [X + sq * clamp(.5 + (r - l) * .62, .02, .98), clamp(.5 + (l + r) * .24, .02, .98)]; }), .8);
-    const x1 = X + sq + gap, w1 = W - sq - gap, N = 56; win(x1, w1, .42, 1); win(x1, w1, 0, .34);
-    for (let k = 1; k < 4; k++) this.stroke(dim, x1 + w1 * k / 4, y(.42), x1 + w1 * k / 4, y(1), .4);
-    plot(Array.from({ length: N }, (_, k) => { // one Goertzel bin per point, 35 Hz to 14 kHz, tilted so the highs stay visible
-      const f = 35 * Math.pow(400, k / (N - 1)), c = 2 * Math.cos(2 * Math.PI * f / a.rate); let p = 0, q = 0; for (let j = 0; j < 2048; j++) { const v = (at(a.L, j) + at(a.R, j)) * .5 * (.5 - .5 * Math.cos(j * Math.PI / 1024)) + c * p - q; q = p; p = v; }
-      const db = 10 * Math.log10((p * p + q * q - c * p * q) / 262144 + 1e-12) + 4 * Math.log2(f / 35) * .75; return [x1 + w1 * k / (N - 1), .44 + .54 * clamp((db + 52) / 58)]; }), 1.1);
-    for (const [ch, mid] of [[a.L, .255], [a.R, .085]]) plot(Array.from({ length: 160 }, (_, k) => [x1 + w1 * k / 159, mid + .075 * clamp(at(ch, k * 12), -1, 1)]), .8);
-    const pale = look === 6 || look === 8; this.ink(back, [0, 0, 0, 1]); this.ink(dim, [.62, .02, .01, 1]); this.ink(main, pale ? [.95, .06, .03, 1] : [.95, .93, .89, 1]);
+  // The raw sound as loose instruments, the way the scanner works: stereo map, spectrum, bars, one channel's waveform, a ring, both ears back to back, a stack of past spectra.
+  // Bursts of one to five at uneven times. Each has its own size, spot and life, and every sixteenth it may jump, freeze, drop out, turn its gain up or go negative.
+  gauges(a, t, beat, look, asp, dst, level, paper) { // paper: could be any color, so everything gets its own black
+    const now = Math.floor(beat / 2), q = Math.floor(beat * 4), big = asp < .9 ? 1.7 : asp < 1.3 ? 1.3 : 1, pale = look === 6 || look === 8, R = (...s) => { const f = rng(s.reduce((h, v) => h * 131 + v, SHOW * 157 + 7) % 2147483647); f(); f(); return f; }, spots = [];
+    for (const n of [now - 1, now]) {
+      const s = R(n), mood = [.12, .8, .4, .95, 0, .6][Math.floor(R(n >> 2, 5)() * 6)] * [.75, 1, 1.15][level]; if (n < 0 || s() > mood) continue;
+      const N = 1 + Math.floor(s() ** 1.6 * (3 + level));
+      for (let i = 0; i < N; i++) {
+        const r = R(n, i + 1), from = n * 8 + Math.floor(r() * 7), life = [1, 2, 2, 3, 5, 7, 9][Math.floor(r() * 7)], age = q - from; if (age < 0 || age >= life || from + life > n * 8 + 16) continue;
+        const kind = Math.floor(r() * 7), home = r(), size = big * (.07 + .2 * r() ** 2), chrome = Math.floor(r() * 4), solid = r() < (pale ? .75 : .45) || paper, tie = r() < .4; let hop = 0, held = 0, loud = 1, neg = false, gone = false;
+        for (let k = 1; k <= age; k++) { const g = R(n, i + 1, k + 40), e = g(); gone = neg = false; loud = 1; if (e < .24) hop = k; else if (e < .36) gone = true; else if (e < .5) loud = 2.6; else if (e < .6) neg = true; if (g() < .3) held ||= k; else held = 0; }
+        if (gone) continue;
+        const p = R(n, i + 1, hop + 90), strip = kind === 3 && home < .5, w = strip ? .35 + .6 * p() : size * [1, 1.9, 1.7, 2.4, 1, .62, 1.3][kind], h = Math.min(.8, strip ? .035 + .05 * p() : size * asp * [1, .55, .7, .22, 1, 1.7, 1][kind]), m = .02;
+        let X, Y; if (home < .62) { X = p() < .5 ? m + .1 * p() ** 2 : 1 - m - w - .1 * p() ** 2; Y = p() < .5 ? m * asp + .12 * p() ** 2 : 1 - m * asp - h - .12 * p() ** 2; } else { X = m + (1 - 2 * m - w) * p(); Y = m + (1 - 2 * m - h) * p(); } X = clamp(X, m, 1 - m - w); Y = clamp(Y, m, 1 - m - h);
+        const T = held ? a.phase + (from + held) * a.p / 4 : t, i0 = clamp(Math.floor(T * a.rate) - 1024, 0, a.L.length - 2048), at = (c, k) => c[i0 + k] || 0, back = [], main = [], dim = [], L = (x, y, x1, y1, to = main, k = 1.1) => this.stroke(to, X + w * x, Y + h * y, X + w * x1, Y + h * y1, k), plot = (P, k) => P.forEach((v, j) => j && L(...P[j - 1], ...v, main, k));
+        const band = (M, ch = [a.L, a.R], ago = 0, len = 2048) => Array.from({ length: M }, (_, j) => { // one Goertzel bin per band, 35 Hz to 14 kHz, tilted so the highs count
+          const c = 2 * Math.cos(2 * Math.PI * 35 * 400 ** (j / (M - 1)) / a.rate); let u = 0, v = 0; for (let k = 0; k < len; k++) { const z = ch.reduce((o, x) => o + at(x, k - ago), 0) / ch.length * (.5 - .5 * Math.cos(k * 2 * Math.PI / len)) + c * u - v; v = u; u = z; }
+          return clamp((10 * Math.log10((u * u + v * v - c * u * v) / (len * len / 16) + 1e-12) + 26 * j / (M - 1) + 52) / 58 * (loud > 1 ? 1.35 : 1)); });
+        if (solid || neg) back.push(X, Y, X + w, Y, X, Y + h, X, Y + h, X + w, Y, X + w, Y + h);
+        if (chrome === 1) { L(0, 0, 1, 0, dim); L(1, 0, 1, 1, dim); L(1, 1, 0, 1, dim); L(0, 1, 0, 0, dim); } else if (chrome === 2) { const b = .012 / w, d = .012 * asp / h; for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) L(x, y, x + (x ? -b : b), y, main, 1.6), L(x, y, x, y + (y ? -d : d), main, 1.6); } else if (chrome === 3) for (let j = 0; j <= 16; j++) L(j / 16, 0, j / 16, j % 4 ? .04 : .1, dim, .8);
+        if (kind === 0) { L(0, 0, 1, 1, dim, .5); L(0, 1, 1, 0, dim, .5); plot(Array.from({ length: 340 }, (_, k) => { const l = at(a.L, k * 5), o = at(a.R, k * 5); return [clamp(.5 + (o - l) * .62 * loud, .01, .99), clamp(.5 + (l + o) * .24 * loud, .01, .99)]; }), .8); }
+        else if (kind === 1) plot(band(56).map((v, j) => [j / 55, .03 + .94 * v]), 1.1);
+        else if (kind === 2) band(36).forEach((v, j) => L((j + .5) / 36, .5 - v * .48, (j + .5) / 36, .5 + v * .48, main, 2.2));
+        else if (kind === 3) { const c = i % 2 ? a.L : a.R, M = strip ? 420 : 160; L(0, .5, 1, .5, dim, .6); plot(Array.from({ length: M }, (_, k) => [k / (M - 1), clamp(.5 + .42 * loud * at(c, Math.floor(k * 1900 / M)), .01, .99)]), .9); }
+        else if (kind === 4) { const b = band(48); b.forEach((v, j) => { const o = (j / 48 + hop * .13) * 2 * Math.PI, c = Math.cos(o) / 2, d = Math.sin(o) / 2, e = .42 + .58 * v; L(.5 + c * .4, .5 + d * .4, .5 + c * e, .5 + d * e, main, 1.4); }); L(.44, .5, .56, .5, dim, .8); L(.5, .44, .5, .56, dim, .8); }
+        else if (kind === 5) { L(.5, 0, .5, 1, dim, .6); const l = band(34, [a.L]), o = band(34, [a.R]); l.forEach((v, j) => { const y = (j + .5) / 34; L(.5 - v * .49, y, .49, y, main, 1.6); L(.51, y, .5 + o[j] * .49, y, main, 1.6); }); }
+        else for (let j = 0; j < 7; j++) plot(band(26, [a.L, a.R], j * 1100, 768).map((v, k) => [k / 25, clamp(j * .11 + .3 * v ** 1.5, 0, 1)]), j ? .8 : 1.5);
+        const C = [X + w / 2, Y + h / 2]; if (tie) { // wired to the thing in the picture it is listening to, or to the instrument before it
+          if (this.earAt?.n !== n) { const v = this.corner(this.thumb(dst), R(n, 77)); this.earAt = { n, at: [(v[0] + .5) / TW, (v[1] + .5) / TH] }; }
+          const P = spots.length && home < .5 ? spots[spots.length - 1] : this.earAt.at, z = .008; this.stroke(dim, C[0] < P[0] ? X + w : X, C[1], P[0], P[1], .8); if (P === this.earAt.at) for (const [x, y, u, v] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) this.stroke(main, P[0] + x * z, P[1] + y * z * asp, P[0] + u * z, P[1] + v * z * asp, 1.2); }
+        spots.push(C); const bone = [.95, .93, .89, 1], red = [.88, .024, 0, 1];
+        this.ink(back, neg ? pale ? red : bone : [0, 0, 0, 1]); this.ink(dim, solid && !neg || !pale && look !== 1 ? [.62, .02, .01, 1] : pale ? red : bone); this.ink(main, neg ? [0, 0, 0, 1] : pale && !solid ? red : bone);
+      }
+    }
   }
   // The machine hears through the picture. Nothing is plotted: the picture's own pixels are the needle. A new way on every beat, and it cuts out like a lost signal.
   // 0 sliced into rows that the waveform throws sideways, left channel on the left, right on the right. 1 one line of pixels pulled out as far as each frequency is loud. 2 patches of the subject, one per frequency, flip into another medium when they sound

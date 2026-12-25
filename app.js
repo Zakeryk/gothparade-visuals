@@ -6,11 +6,12 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 const q = new URLSearchParams(location.search), hd = q.has('hd') ? 'hd/' : '';
 const img = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Could not load ' + src)); i.src = src; });
 const M = window.machine = { ready: false };
-let E, song, a, all = [], dir = 'riot', seed = 1 + Math.floor(Math.random() * 9971), ac, node, playing = false, t0 = 0, at = 0, rec;
+let E, song, a, all = [], dir = 'shuffle', shade = true, seed = 1 + Math.floor(Math.random() * 9971), ac, node, playing = false, t0 = 0, at = 0, rec;
 
 // ---------- page ----------
 $('mood').append(...MOOD.map(([s, alt]) => el('img', { src: `media/${s}.jpg`, alt, loading: 'lazy' })));
 const pickDir = k => { dir = k; document.querySelectorAll('[data-dir]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dir === k)); if (E && a) { load(); drawLine(); still(); } };
+$('dirset').append(el('button', { onclick: () => pickDir('shuffle') }, 'Shuffle')); $('dirset').firstChild.dataset.dir = 'shuffle';
 for (const [k, d] of Object.entries(DIRECTIONS)) {
   const mk = (...kids) => { const b = el('button', { onclick: () => { pickDir(k); if (kids.length > 1) scrollTo(0, 0); } }, ...kids); b.dataset.dir = k; return b; };
   $('dirset').append(mk(d.name)); $('dirs').append(mk(el('img', { src: `media/dir-${k}.jpg`, alt: '', loading: 'lazy' }), el('b', {}, d.name), el('span', {}, DIRS[k])));
@@ -18,13 +19,13 @@ for (const [k, d] of Object.entries(DIRECTIONS)) {
 const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 $('board').append(...BOARD.map(b => {
   const copy = b.prompt && el('button', { className: 'c', textContent: 'Copy prompt', onclick: async () => { try { await navigator.clipboard.writeText(b.prompt); copy.textContent = 'Copied'; } catch { copy.replaceWith(el('p', {}, b.prompt)); } setTimeout(() => copy.textContent = 'Copy prompt', 1500); } });
-  const shot = el('button', { className: 'shot', onclick: () => { seek(b.at ?? b.t); scrollTo(0, 0); } }, el('img', { src: `media/${b.img}.jpg`, alt: '', loading: 'lazy' }), el('b', {}, mmss(b.t))); shot.setAttribute('aria-label', `Jump to ${mmss(b.t)}`);
+  const shot = el('button', { className: 'shot', onclick: () => { look(-1); if (dir !== 'riot') pickDir('riot'); seek(b.at ?? b.t); scrollTo(0, 0); } }, el('img', { src: `media/${b.img}.jpg`, alt: '', loading: 'lazy' }), el('b', {}, mmss(b.t))); shot.setAttribute('aria-label', `Jump to ${mmss(b.t)}`);
   return el('li', {}, shot, el('p', {}, b.note), ...(copy ? [copy] : []));
 }));
 
 // The storyboard is real: on his track, the lead direction lands these pictures at these times.
 function load() {
-  E.load(a, dir, seed); if (dir !== 'riot' || a !== M.a) return;
+  E.load(a, dir, seed, shade); if (dir !== 'riot' || a !== M.a || shade) return;
   const used = new Set(), short = c => c.len > 1.5 * a.p && !c.flow && !used.has(c), near = (l, t) => l.sort((m, n) => Math.abs(m.t - t) - Math.abs(n.t - t))[0];
   BOARD.forEach((b, i) => {
     // a picture that a morph starts or ends on is found there, any other takes over the nearest still
@@ -65,8 +66,8 @@ L.onpointerdown = e => { L.setPointerCapture(e.pointerId); seek(e.offsetX / L.cl
 addEventListener('resize', () => a && drawLine());
 
 // ---------- controls ----------
-const look = k => { E.set.look = k; [...$('looks').children].forEach((b, i) => b.setAttribute('aria-pressed', i - 1 === k)); still(); };
-[['Auto', -1], ...LOOKS.map((n, i) => [n, i])].forEach(([n, i]) => { const b = el('button', { onclick: () => look(i), title: n, textContent: i < 0 ? 'Auto' : '' }); b.setAttribute('aria-label', n + ' look'); if (i >= 0) b.style.backgroundImage = `url(media/look-${n}.jpg)`; $('looks').append(b); });
+const look = k => { const was = shade; shade = k === -2; E.set.look = Math.max(-1, k); [...$('looks').children].forEach((b, i) => b.setAttribute('aria-pressed', i - 2 === k)); if (a && shade !== was) { load(); drawLine(); } still(); }; // -2 any medium on any cut, -1 the direction picks
+[['Shuffle', -2], ['Auto', -1], ...LOOKS.map((n, i) => [n, i])].forEach(([n, i]) => { const b = el('button', { onclick: () => look(i), title: n, textContent: i < 0 ? n : '' }); b.setAttribute('aria-label', n + ' look'); if (i >= 0) b.style.backgroundImage = `url(media/look-${n}.jpg)`; $('looks').append(b); });
 const KNOBS = { motion: ['Kick', 0, 2], bloom: ['Glow', 0, 2], strobe: ['Strobe', 0, 1], boxes: ['Scanner', 0, 1, 1], edge: ['Edges', 0, 2], grain: ['Grain', 0, 1.5], logo: ['Logo', 0, 1, 1], words: ['Words', 0, 1, 1], solid: ['3D', 0, 1, 1], him: ['Him', 0, 1, 1], ai: ['Machine', 0, 1] };
 function tray() { $('tray').replaceChildren(...all.map(s => { const b = el('button', { onclick: () => { if (s.on && all.filter(x => x.on).length < 2) return; s.on = !s.on; mix(); } }); b.style.backgroundImage = `url("${s.thumb}")`; b.setAttribute('aria-pressed', s.on); b.setAttribute('aria-label', s.name); return b; })); }
 function mix() { E.scenes = all.filter(s => s.on); load(); tray(); drawLine(); still(); }
@@ -121,7 +122,7 @@ Promise.resolve(saver || window.claude?.use?.('downloads')).then(d => { if (!d |
 const blobs = f => f.map(b => new Blob([Uint8Array.from(atob(b), c => c.charCodeAt(0))], { type: b.startsWith('UklG') ? 'image/webp' : 'image/jpeg' }));
 const unpack = async s => { const r = await fetch(`media/${hd}${s.file}.json`); if (!r.ok) throw new Error(s.file); const j = await r.json(); s.curve = j.curve; s.pack = blobs(j.frames); const b = await createImageBitmap(s.pack[0]); E.upload(s.tex, b); b.close(); s.thumb = URL.createObjectURL(s.pack[0]); };
 const loop = () => { requestAnimationFrame(loop); if (!playing) return; const t = now(); E.prepare(t); E.render(t); drawHead(); };
-M.offline = async (w, h, k, s, screens) => { stop(); await M.packs; await M.warm?.catch(() => {}); E.stage = screens || null; dir = k; seed = s; E.resize(w, h); load(); return `${a.bpm} BPM, phase ${a.phase.toFixed(3)}s, ${E.cuts.length} cuts, ${E.scenes.filter(x => x.pack?.length).length} morphs`; };
+M.offline = async (w, h, k, s, screens) => { stop(); await M.packs; await M.warm?.catch(() => {}); E.stage = screens || null; dir = k; seed = s; shade = k === 'shuffle'; E.set.look = -1; E.resize(w, h); load(); return `${a.bpm} BPM, phase ${a.phase.toFixed(3)}s, ${E.cuts.length} cuts, ${E.scenes.filter(x => x.pack?.length).length} morphs`; };
 M.shot = async t => { await E.prepare(t, 0); E.render(t); return $('view').toDataURL('image/jpeg', .94); };
 (async () => {
   say('Loading'); E = M.engine = new Engine($('view'));
@@ -138,7 +139,7 @@ M.shot = async t => { await E.prepare(t, 0); E.render(t); return $('view').toDat
   img('media/tiles.png').then(w => { const g = E.gl, tex = E.texture(); g.bindTexture(g.TEXTURE_2D, tex); g.texImage2D(g.TEXTURE_2D, 0, g.R8, g.RED, g.UNSIGNED_BYTE, w); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR); g.generateMipmap(g.TEXTURE_2D); E.tiles = tex; }).catch(() => {}); // the bricks shadows are built from
   img('media/words.png').then(w => { const g = E.gl, tex = E.texture(); g.bindTexture(g.TEXTURE_2D, tex); g.texImage2D(g.TEXTURE_2D, 0, g.R8, g.RED, g.UNSIGNED_BYTE, w); E.words = { tex, list: WORDS, signs: SIGNS.length, doubts: doubts(WORDS, SIGNS, EXTRA, DOUBTS), rows: Math.ceil((WORDS.flat().length + 2 * SIGNS.length + EXTRA.length) / 8) }; }).catch(() => {});
   img('media/brain.jpg').then(b => { const g = E.gl, t = E.texture(); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, true); E.upload(t, b); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false); g.generateMipmap(g.TEXTURE_2D); E.brain = t; }).catch(() => {}); // the node graphs it was made with, for the scans
-  at = 163.2; look(-1); mix(); pickDir(dir); loop();
+  at = 163.2; look(-2); mix(); pickDir(dir); loop();
   M.packs = (async () => { const fj = await fetch('media/feed.json').then(r => r.json()); E.feed.takes = fj.takes.map(t => ({ raw: t.raw, pack: blobs(t.frames), bmp: new Map(), busy: new Map() })); const f = all.filter(s => s.pack); for (const [i, s] of f.entries()) { say(`Loading morphs ${i + 1}/${f.length}`); await unpack(s).catch(e => { all.splice(all.indexOf(s), 1); console.warn('skipped', e.message); }); } mix(); say(''); })();
   await M.packs; M.ready = true;
 })().catch(e => { M.error = e.message; console.error(e); say(e.message); });
