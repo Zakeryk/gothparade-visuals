@@ -183,18 +183,19 @@ export function doubts(words, signs, extra, list) {
   return list.map(([a, b]) => ({ turn: a.split(' ').length, cells: [...a.split(' ').map(w => all(w)[0]), ...b.split(' ').map(w => all(w).at(-1))] })).filter(q => q.cells.every(i => i >= 0));
 }
 // Words. A phrase is said one word every half beat and ends on the bar line, so its last word hits right before the one. Between phrases,
-// one stray word for three frames. Rare on purpose: about nine times out of ten, two bars pass with nothing. A word shows for a third of its half beat: 5 flashes a second at most, same as strobe(), and never both.
-// kind 1 is buried in the picture and stays up the whole half beat, 2 to 6 are loud.
+// one stray word. Rare on purpose: about nine times out of ten, two bars pass with nothing. A word is up for BLINK beats, 35 ms here: two frames, felt more than read. 5 a second at most, same as strobe(), and never both.
+// kind 1 is buried in the picture, 2 to 6 are loud.
+const BLINK = .09;
 export function whisper(beat, list, level, doom, signs = 0, qs = []) { // doom: 1 to 3, the phrase that has to be said before this drop
   const n = Math.floor(beat / 8), r = rng(n * 613 + 41 + SHOW * 97); r(); const x = beat - n * 8, off = i => list.slice(0, i).reduce((s, p) => s + p.length, 0);
   const G = Math.floor(beat / 32), g = rng(G * 251 + 19 + SHOW * 43); g(); const on = g() < .15, y = beat - G * 32 - [4, 12, 20][Math.floor(g() * 3)], first = Math.floor(rng(SHOW * 37 + 3)() * signs) + G * 2; // the glasses: order, answer, order, answer
   if (signs && !doom && on && y >= 0 && y < 4) { const back = Math.floor(y) % 2, s = (first + (y >> 1)) % signs; // every pair once before one comes back
-     return { kind: y % 1 < (back ? .7 : .5) ? 7 + back : 0, loud: true, shades: !back, cell: off(list.length) + back * signs + s }; }
+     return { kind: y % 1 < BLINK ? 7 + back : 0, loud: true, shades: !back, cell: off(list.length) + back * signs + s }; }
   let bag = list.map((_, i) => i), o = rng(Math.floor(n / list.length) * 17 + SHOW * 5 + 9); o(); for (let i = bag.length; i > 1;) { const j = Math.floor(o() * i--); [bag[i], bag[j]] = [bag[j], bag[i]]; }
   const i = doom ? doom - 1 : bag[((n % list.length) + list.length) % list.length], p = list[i], roll = doom ? 0 : r() / .11, kind = doom ? 5 : 1 + Math.floor(r() * 6), at = Math.floor(r() * 14) / 2 + .25, odd = Math.floor(r() * p.length);
-  if (qs.length && !doom && roll < .3) { const q = qs[(n + Math.floor(rng(SHOW * 53 + 1)() * qs.length)) % qs.length], k = Math.floor((x - 8 + q.cells.length / 2) * 2 + 1e-6); return k >= 0 && (x * 2 + 1e-6) % 1 < .36 ? { kind: k < q.turn ? 4 : 5, loud: true, cell: q.cells[k] } : null; }
-  if (roll < .7) { const k = Math.floor((x - 8 + p.length / 2) * 2 + 1e-6), into = (x * 2 + 1e-6) % 1; if (k < 0) return null; const K = kind === 5 && k < p.length - 1 ? 4 + k % 2 : kind; return K === 1 || into < .36 ? { kind: K, loud: K > 1, cell: off(i) + k } : null; }
-  return roll < 1 && x >= at && x < at + .13 ? { kind: 2 + Math.floor(r() * 5), loud: true, cell: off(i) + odd } : null;
+  if (qs.length && !doom && roll < .3) { const q = qs[(n + Math.floor(rng(SHOW * 53 + 1)() * qs.length)) % qs.length], k = Math.floor((x - 8 + q.cells.length / 2) * 2 + 1e-6); return k >= 0 && (x * 2 + 1e-6) % 1 < BLINK * 2 ? { kind: k < q.turn ? 4 : 5, loud: true, cell: q.cells[k] } : null; }
+  if (roll < .7) { const k = Math.floor((x - 8 + p.length / 2) * 2 + 1e-6), into = (x * 2 + 1e-6) % 1; if (k < 0) return null; const K = kind === 5 && k < p.length - 1 ? 4 + k % 2 : kind; return into < BLINK * 2 ? { kind: K, loud: K > 1, cell: off(i) + k } : null; }
+  return roll < 1 && x >= at && x < at + BLINK ? { kind: 2 + Math.floor(r() * 5), loud: true, cell: off(i) + odd } : null;
 }
 // The logo: which filter it wears on this beat, 0 when it is away. A rare flash, half a beat to three, at any half beat. Windows of 23 beats
 // never line up with the bars or the drops, so nobody can wait for it.
