@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<title>Bass attack machine</title>
+<meta name="claude:search" content="Beat-synced mixed-media visuals for a hard techno set. Press play: black ink on red, red xerox on black, porcelain hands and night cam collide on every kick while a machine scans the frame. Skeletal horses, wolves, pills, roses, doves, trip visions. Switch direction and look, drop in a song, pictures or clips, go fullscreen, record a video. Below: moodboard, three directions, storyboard with prompts.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Pirata+One&display=swap">
+<style>
+:root{color-scheme:dark;--red:#e10600;--bone:#f2ede3;--dim:#a39a90;--line:#3a1512}
+*{box-sizing:border-box;min-width:0}
+html{background:#000;scroll-behavior:smooth}
+body{margin:0;background:#000;color:var(--bone);font:500 17px/1.4 "Barlow Condensed",Oswald,"Arial Narrow",sans-serif;overflow-x:clip}
+button,label.b{font:inherit;color:inherit;background:none;border:1px solid var(--line);min-height:44px;min-width:44px;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:0}
+button:hover,label.b:hover{border-color:var(--bone)}
+button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#000;font-weight:700}
+:focus-visible,label.b:focus-within{outline:3px solid var(--bone);outline-offset:2px}
+svg.i{width:20px;height:20px;fill:currentColor;flex:none}
+#stage{position:relative;background:#000}
+#view{display:block;width:100%;height:min(calc(100svh - 190px),56.25vw);min-height:210px;object-fit:cover;background:#0a0000;cursor:pointer}
+#view[data-shape]:not([data-shape="16:9"]){object-fit:contain;height:calc(100svh - 190px);min-height:420px;background:#000}#shape button{width:44px;padding:0;display:grid;place-items:center}#shape i{display:block;border:2px solid currentColor}
+#stage:fullscreen #view{height:100vh;object-fit:contain;cursor:none}
+#msg{position:absolute;left:16px;bottom:16px;margin:0;max-width:60ch;color:var(--bone)}
+#line{display:block;width:100%;height:56px;cursor:pointer;touch-action:none;background:#070000}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 16px;align-items:center}
+.set{display:flex}.set button+button{border-left:0}
+.push{margin-left:auto}
+#looks{max-width:100%;overflow-x:auto}#looks button{flex:none;padding:0;width:44px;background-size:cover;background-position:center}
+#looks button[aria-pressed=true]{outline:3px solid var(--bone);outline-offset:-3px}
+details{padding:0 16px 14px}summary{cursor:pointer;min-height:44px;display:inline-flex;align-items:center}
+#knobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:6px 22px;margin-bottom:12px}
+#knobs label{display:block}input[type=range]{width:100%;height:32px;accent-color:var(--red);margin:0}
+#tray{display:flex;gap:6px;overflow-x:auto;padding:4px 0}
+#tray button{flex:none;width:112px;height:64px;padding:0;background-size:cover;background-position:center;border:2px solid var(--red)}
+#tray button[aria-pressed=false]{opacity:.28;border-color:transparent;filter:grayscale(1)}#tray button[aria-pressed=true]{background-color:#000}
+h2{font:400 clamp(40px,7vw,76px)/1 "Pirata One","Barlow Condensed",serif;margin:0 0 20px}
+section{padding:clamp(48px,8vw,96px) 16px 0;max-width:1500px;margin:auto}
+#mood{columns:4 260px;column-gap:8px}#mood img{width:100%;display:block;margin:0 0 8px}
+.sw{display:flex;height:72px;margin-top:8px}.sw i{flex:1}
+#dirs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#dirs button{display:block;padding:0;text-align:left;border:0;background:#0b0201;color:var(--bone)}
+#dirs img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}#dirs b{display:block;font:400 32px/1.1 "Pirata One",serif;padding:14px 14px 2px}#dirs span{display:block;padding:0 14px 16px;color:var(--dim)}
+#dirs button[aria-pressed=true]{outline:3px solid var(--red)}
+#board{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:26px 8px;list-style:none;padding:0;margin:0}
+#board .shot{display:block;padding:0;border:0;width:100%;position:relative}#board img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+#board .shot b{position:absolute;left:0;bottom:0;background:var(--red);color:#000;padding:2px 8px;font-size:18px}
+#board p{margin:8px 0 6px;color:var(--bone)}#board .c{min-height:44px;color:var(--dim)}
+footer{height:80px}
+#stage{position:relative}#pads{position:absolute;cursor:copy;touch-action:none}#pads[hidden]{display:none}#pads div{position:absolute;outline:1px solid transparent;cursor:move;touch-action:none}#pads:hover div,#pads div:focus-visible{outline-color:var(--red)}#pads i{position:absolute;right:0;bottom:0;width:18px;height:18px;border:solid var(--bone);border-width:0 3px 3px 0;cursor:nwse-resize;opacity:0}#pads:hover i,#pads div:focus-visible i{opacity:1}@media(hover:none){#pads div{outline-color:var(--red)}#pads i{opacity:1}}:fullscreen #pads{display:none}
+@media(max-width:760px){#dirs{grid-template-columns:1fr}.push{margin-left:0}#view{height:56.25vw}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head><body>
+<main>
+<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0">Bass attack machine</h1>
+<div id="stage"><canvas id="view" width="1280" height="720" aria-label="Visuals"></canvas><p id="msg" role="status"></p></div>
+<canvas id="line" tabindex="0" role="slider" aria-label="Song position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+<div class="bar">
+  <button id="play" aria-label="Play"><svg class="i" viewBox="0 0 20 20"><path id="pi" d="M4 2l14 8-14 8z"/></svg></button>
+  <div class="set" id="dirset" role="group" aria-label="Direction"></div>
+  <div class="set" id="looks" role="group" aria-label="Look"></div>
+  <button id="seed" aria-label="New cut" title="New cut"><svg class="i" viewBox="0 0 20 20"><path d="M14 2l5 4-5 4V7.200h-2.200L5.500 15H1v-2.400h3.300L10.600 4.800H14zM1 4.800h4.600l2 2.500-1.500 1.900L4.400 7.200H1zm9 6.100l1.800 1.900H14V10l5 4-5 4v-2.800h-3.300L8.500 12.800z"/></svg></button>
+  <div class="set" id="shape" role="group" aria-label="Frame"></div>
+  <label class="b push"><svg class="i" viewBox="0 0 20 20"><path d="M8.500 2h3v6.500H18v3h-6.500V18h-3v-6.500H2v-3h6.500z"/></svg>Add song, images, clips<input id="files" type="file" multiple accept="audio/*,image/*,video/*" style="position:absolute;opacity:0;width:1px;height:1px"></label>
+  <button id="rec" aria-pressed="false" hidden><svg class="i" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/></svg>Record</button>
+  <button id="full" aria-label="Fullscreen" title="Fullscreen"><svg class="i" viewBox="0 0 20 20"><path d="M2 2h6v2.500H4.500V8H2zm10 0h6v6h-2.500V4.500H12zM2 12h2.500v3.500H8V18H2zm13.500 0H18v6h-6v-2.500h3.500z"/></svg></button>
+</div>
+<details id="more"><summary>Tune</summary><div id="knobs"></div><div id="tray" role="group" aria-label="Images in the mix"></div></details>
+<section><h2>Mood</h2><div id="mood"></div><div class="sw" aria-label="Palette: black, dried blood, red, bone, night-vision green"><i style="background:#0a0000"></i><i style="background:#4a0503"></i><i style="background:#e10600;flex:3"></i><i style="background:#f2ede3"></i><i style="background:#38f24c;flex:.4"></i></div></section>
+<section><h2>Directions</h2><div id="dirs"></div></section>
+<section><h2>Storyboard</h2><ol id="board"></ol></section>
+</main><footer></footer>
+<script type="module" src="app.js"></script>
+</body></html>
