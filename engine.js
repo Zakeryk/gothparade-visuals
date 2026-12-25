@@ -639,7 +639,7 @@ precision highp float; in vec2 v; out vec4 o; uniform vec4 uL[24]; uniform int u
     if (set.boxes && c.boxes && !ridecam && !run.g && !crest && !said) {
       const n = Math.floor(beat / 4), g = rng(n * 607 + 5 + SHOW * 17); g(); const kind = can && g() < .65 ? KINDS[Math.floor(g() * KINDS.length)] : 0; // the scanner sees shadows
       this.scan(c, look, !kind ? post : (rect, src, lk, inset) => { if (inset !== 1 || lk === 14) return post(rect, src, lk, inset); this.shadow(t, i, c, dst, kind, s.carve || 0, rect, src); gl.useProgram(this.pP.P); [dst.t, this.logo, this.mask[1].t, this.words?.tex || this.logo].forEach((x, n) => { gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, x); }); gl.activeTexture(gl.TEXTURE0); }, dst, beat, asp, dt); }
-    if (set.boxes && a.L && !ridecam && !run.g && !crest && !said) this.scopes(a, t, beat, look, asp, dst, post);
+    if (set.boxes && a.L && !ridecam && !run.g && !crest && !said) { this.scopes(a, t, beat, look, asp, dst, post); this.gauges(a, t, beat, look, asp); }
     if (run.g && !said?.loud) this.spawn(run, look, asp, kick);
     if (run.g || nx && left < a.p) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.self); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, W, H); } // the machine keeps a copy of its own screen
   }
@@ -676,7 +676,25 @@ precision highp float; in vec2 v; out vec4 o; uniform vec4 uL[24]; uniform int u
     return out;
   }
   // The raw sound in thin lines: stereo map (left against right, turned 45 degrees), spectrum, both channels' waveform.
-  // 10 beats out of 16, in the corner furthest from the scan windows.
+  // About a quarter of the show, in a corner away from the scan windows.
+  gauges(a, t, beat, look, asp) {
+    const n = Math.floor(beat / 8), k = rng(n * 59 + 23 + SHOW * 157), off = (k(), Math.floor(k() * 5) / 2), len = [0, 3, 4, 6, 4, 6, 3][Math.floor(k() * 7)], x = beat - n * 8 - off; if (x < 0 || x > len || !len) { this.scopeAt = null; return; }
+    const H = asp < .9 ? .11 : asp < 1.3 ? .13 : .17, sq = H / asp, W = sq * 2.7, gap = sq * .12, m = .03, open = 1 - Math.pow(1 - clamp(Math.min(x, len - x) / .45), 3);
+    if (this.scopeAt?.n !== n) { const wins = this.win.filter(Boolean).flatMap(w => [w.d && [w.d[0] + w.w / 2, w.d[1] + .12], w.pos && [w.pos[0] / TW, w.pos[1] / TH]].filter(Boolean)), far = p => Math.min(2, ...wins.map(q => Math.hypot(p[0] + W / 2 - q[0], p[1] + H / 2 - q[1])));
+      this.scopeAt = { n, at: [[m, m * asp], [1 - m - W, m * asp], [m, 1 - m * asp - H], [1 - m - W, 1 - m * asp - H]].map(p => [far(p) + k() * .4, p]).sort((p, q) => q[0] - p[0])[0][1] }; }
+    const [X, Y] = this.scopeAt.at, back = [], main = [], dim = [], y = v => Y + H * (.5 + (v - .5) * open), i0 = Math.max(0, Math.min(a.L.length - 2048, Math.floor(t * a.rate) - 1024)), at = (c, k) => c[i0 + k] || 0;
+    const win = (x0, w, lo, hi) => { back.push(x0, y(lo), x0 + w, y(lo), x0, y(hi), x0, y(hi), x0 + w, y(lo), x0 + w, y(hi)); for (const [p, q, P, Q] of [[0, lo, 1, lo], [1, lo, 1, hi], [1, hi, 0, hi], [0, hi, 0, lo]]) this.stroke(dim, x0 + p * w, y(q), x0 + P * w, y(Q), 1); };
+    const plot = (pts, w = 1) => pts.forEach((p, k) => k && this.stroke(main, pts[k - 1][0], y(pts[k - 1][1]), p[0], y(p[1]), w));
+    win(X, sq, 0, 1); this.stroke(dim, X, y(0), X + sq, y(1), .5); this.stroke(dim, X, y(1), X + sq, y(0), .5);
+    plot(Array.from({ length: 420 }, (_, k) => { const l = at(a.L, k * 4), r = at(a.R, k * 4); return [X + sq * clamp(.5 + (r - l) * .62, .02, .98), clamp(.5 + (l + r) * .24, .02, .98)]; }), .8);
+    const x1 = X + sq + gap, w1 = W - sq - gap, N = 56; win(x1, w1, .42, 1); win(x1, w1, 0, .34);
+    for (let k = 1; k < 4; k++) this.stroke(dim, x1 + w1 * k / 4, y(.42), x1 + w1 * k / 4, y(1), .4);
+    plot(Array.from({ length: N }, (_, k) => { // one Goertzel bin per point, 35 Hz to 14 kHz, tilted so the highs stay visible
+      const f = 35 * Math.pow(400, k / (N - 1)), c = 2 * Math.cos(2 * Math.PI * f / a.rate); let p = 0, q = 0; for (let j = 0; j < 2048; j++) { const v = (at(a.L, j) + at(a.R, j)) * .5 * (.5 - .5 * Math.cos(j * Math.PI / 1024)) + c * p - q; q = p; p = v; }
+      const db = 10 * Math.log10((p * p + q * q - c * p * q) / 262144 + 1e-12) + 4 * Math.log2(f / 35) * .75; return [x1 + w1 * k / (N - 1), .44 + .54 * clamp((db + 52) / 58)]; }), 1.1);
+    for (const [ch, mid] of [[a.L, .255], [a.R, .085]]) plot(Array.from({ length: 160 }, (_, k) => [x1 + w1 * k / 159, mid + .075 * clamp(at(ch, k * 12), -1, 1)]), .8);
+    const pale = look === 6 || look === 8; this.ink(back, [0, 0, 0, 1]); this.ink(dim, [.62, .02, .01, 1]); this.ink(main, pale ? [.95, .06, .03, 1] : [.95, .93, .89, 1]);
+  }
   // The machine hears through the picture. Nothing is plotted: the picture's own pixels are the needle. A new way on every beat, and it cuts out like a lost signal.
   // 0 sliced into rows that the waveform throws sideways, left channel on the left, right on the right. 1 one line of pixels pulled out as far as each frequency is loud. 2 patches of the subject, one per frequency, flip into another medium when they sound
   scopes(a, t, beat, look, asp, dst, post) {
