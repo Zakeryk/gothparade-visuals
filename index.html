@@ -45,6 +45,7 @@ section{padding:clamp(48px,8vw,96px) 16px 0;max-width:1500px;margin:auto}
 #board p{margin:8px 0 6px;color:var(--bone)}#board .c{min-height:44px;color:var(--dim)}
 footer{height:80px}
 #stage{position:relative}#pads{position:absolute;cursor:copy;touch-action:none}#pads[hidden]{display:none}#pads div{position:absolute;outline:1px solid transparent;cursor:move;touch-action:none}#pads:hover div,#pads div:focus-visible{outline-color:var(--red)}#pads i{position:absolute;right:0;bottom:0;width:18px;height:18px;border:solid var(--bone);border-width:0 3px 3px 0;cursor:nwse-resize;opacity:0}#pads:hover i,#pads div:focus-visible i{opacity:1}@media(hover:none){#pads div{outline-color:var(--red)}#pads i{opacity:1}}:fullscreen #pads{display:none}
+#stage.fill{position:fixed;inset:0;z-index:9}#stage.fill #view{width:100%!important;height:100%!important;min-height:0;object-fit:contain}.filled,.filled body{overflow:hidden}#unfill{position:absolute;z-index:2;top:calc(8px + env(safe-area-inset-top));right:8px;font-size:28px;padding:0;border:0;background:#0006}#unfill[hidden]{display:none}
 @media(max-width:760px){#dirs{grid-template-columns:1fr}.push{margin-left:0}#view{height:56.25vw}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style></head><body>

@@ -51,7 +51,12 @@ function seek(t) { const p = playing; if (p) stop(); at = Math.min(Math.max(0, t
 const still = async () => { if (!E?.cuts.length || playing) return; const t = at; await E.prepare(t, 0); if (t === at && !playing) { E.render(Math.max(0, t - .02)); E.render(t); } };
 $('play').onclick = $('view').onclick = toggle;
 const reseed = () => { seed = 1 + Math.floor(Math.random() * 9971); pickDir(dir); }; $('seed').onclick = reseed;
-$('full').onclick = () => $('stage').requestFullscreen?.().catch(() => say('Fullscreen is blocked here.'));
+// iPhones only let videos go fullscreen, and a frame can forbid it: then the stage covers the page and the picture is recomposed to fit it.
+const fit = () => { if (shape === 'Stage') return still(); const w = innerWidth, h = innerHeight, u = 720 / Math.min(w, h); E.resize(Math.round(w * u / 2) * 2, Math.round(h * u / 2) * 2); still(); };
+const fill = v => { if (!E || rec) return; $('stage').classList.toggle('fill', v); document.documentElement.classList.toggle('filled', v); $('unfill').hidden = !v; if (v) { pads.hidden = true; fit(); } else reshape(); };
+$('stage').append(el('button', { id: 'unfill', hidden: true, onclick: () => fill(false) }, '\u00d7')); $('unfill').setAttribute('aria-label', 'Leave fullscreen');
+addEventListener('resize', () => $('stage').classList.contains('fill') && fit()); addEventListener('keydown', e => e.key === 'Escape' && $('stage').classList.contains('fill') && fill(false));
+$('full').onclick = () => { const p = $('stage').requestFullscreen?.(); p ? p.catch(() => fill(true)) : fill(true); };
 addEventListener('keydown', e => { if (/INPUT|BUTTON|SUMMARY/.test(e.target.tagName) && e.key !== 'f') return; if (e.key === ' ') { e.preventDefault(); toggle(); } if (e.key === 'ArrowRight') seek(now() + 8 * a.p); if (e.key === 'ArrowLeft') seek(now() - 8 * a.p); if (e.key === 'f') $('full').click(); if (/^[0-9]$/.test(e.key)) look(+e.key - 1); });
 
 // ---------- timeline: energy, one tick per cut ----------
