@@ -48,6 +48,7 @@ footer{height:80px}
 #stage.fill{position:fixed;inset:0;z-index:9}#stage.fill #view{width:100%!important;height:100%!important;min-height:0;object-fit:contain}.filled,.filled body{overflow:hidden}#unfill{position:absolute;z-index:2;top:calc(8px + env(safe-area-inset-top));right:8px;font-size:28px;padding:0;border:0;background:#0006}#unfill[hidden]{display:none}
 @media(max-width:760px){#dirs{grid-template-columns:1fr}.push{margin-left:0}#view{height:56.25vw}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(max-width:760px){#view[data-shape]:not([data-shape="16:9"]){height:calc(100svh - 150px)}.bar{padding:8px;gap:6px}#dirset{max-width:100%;overflow-x:auto}#dirset button{flex:none}}
 </style></head><body>
 <main>
 <h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0">Bass attack machine</h1>
@@ -69,4 +70,5 @@ footer{height:80px}
 <section><h2>Storyboard</h2><ol id="board"></ol></section>
 </main><footer></footer>
 <script type="module" src="app.js"></script>
+<script type="module" src="bts.js"></script>
 </body></html>
