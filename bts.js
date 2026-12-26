@@ -1,12 +1,12 @@
-// Private, never in public-build: the behind-the-scenes desk over the running machine. One engine feeds the show, the stage panel and the laptop.
+// The behind-the-scenes desk over the running machine. One engine feeds the show, the stage panel and the laptop.
 const M = window.machine, $ = id => document.getElementById(id), view = $('view'), H = 1920; let W = 1080;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), rng = s => () => ((s = Math.imul(s ^ s >>> 15, 1 | s) + 0x6D2B79F5 | 0), ((s ^ s >>> 14) >>> 0) / 4294967296);
 const make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 const cv = make(1080, 1920), screenX = cv.getContext('2d'), self = make(540, 960), lap = make(480, 270), on = { desk: true, bw: true, me: true };
-let x = screenX, E, a, steps, home, quads, takes = [], mine;
+let x = screenX, E, a, steps, home, quads, comfy, takes = [], mine;
 const PASS = ['clay', 'horses', 'skull', 'wheel', 'king'], ME = ['side', 'over', 'hands', 'front', 'top'];
-const REELS = { side: [800, 450], front: [480, 600], over: [540, 960], hands: [700, 300], top: [540, 540], ...Object.fromEntries(PASS.map(k => [k, [480, 266]])), strip: [2400, 266], self: [540, 960] };
-const ORDER = ['self', 'king', 'top', 'side', 'strip', 'over', 'hands', 'skull', 'side', 'horses', 'self', 'top', 'clay', 'hands', 'front', 'wheel'], STAGE = 2;
+const REELS = { side: [800, 450], front: [480, 600], over: [540, 960], hands: [700, 300], top: [540, 540], ...Object.fromEntries(PASS.map(k => [k, [480, 266]])), strip: [2400, 266], self: [540, 960], node: [760, 480], wire: [560, 520] };
+const ORDER = ['self', 'node', 'king', 'top', 'wire', 'side', 'strip', 'over', 'hands', 'skull', 'side', 'horses', 'node', 'self', 'top', 'wire', 'clay', 'hands', 'front', 'wheel'], STAGE = 2;
 // The show is the main event: few small windows, parked in a band at the top or the bottom so the middle stays open.
 const BAND = [[100, 520], [1400, 1830]], park = (y, h) => { const [lo, hi] = BAND[+(y + h / 2 > H / 2)]; return clamp(y, lo, Math.max(lo, hi - h)); };
 const RIG = [[.27, .04, .46, .66], [.02, .14, .15, .56], [.83, .14, .15, .56], [.19, .04, .04, .92], [.77, .04, .04, .92], [.33, .78, .34, .18]];
@@ -70,7 +70,28 @@ function shot(k, t) {
   let last = null; for (let i = 0; i < 6 && !last; i++) { const m = (n - i + 74) % 74, b = o.get(m); if (b) last = [b, m]; }
   for (const [m, b] of o) if ((m - n + 74) % 74 > 5 && m !== last?.[1]) { b?.close(); o.delete(m); } return last;
 }
+// The real ComfyUI graphs behind the clips, running: a node lights on the beat, its wires carry it on, the view follows.
+const WIRE = { MODEL: '#b39ddb', CLIP: '#ffd500', VAE: '#ff6e6e', LATENT: '#ff9cf9', IMAGE: '#64b5f6', MASK: '#81c784', CONDITIONING: '#ffa931', AUDIO: '#4dd0e1', SIGMAS: '#cdffcd', VIDEO: '#e57373' };
+function graph(k, w, h, t) {
+  const b = Math.max(0, (t - a.phase) / a.p), wide = k === 'node', hold = wide ? 4 : 2, G = comfy[(Math.floor(b / 32) + (wide ? 0 : 1)) % comfy.length], run = G.run ||= G.n.map((_, i) => i).sort((p, q) => G.n[p][6] - G.n[q][6] || p - q);
+  const wired = G.wired ||= run.filter(i => G.l.filter(l => l[0] === i || l[2] === i).length > 2), node = n => wired[(Math.floor(n) * 5 % wired.length + wired.length) % wired.length], mid = i => [G.n[i][0] + G.n[i][2] / 2, G.n[i][1] + Math.min(G.n[i][3], 300) / 2], n = Math.floor(b / hold), e = 1 - (1 - clamp((b / hold - n) * hold / .7)) ** 3, p = mid(node(n - 1)), q = mid(node(n)), z = w / (wide ? 1500 : 720);
+  const X = p[0] + (q[0] - p[0]) * e - w / 2 / z, Y = p[1] + (q[1] - p[1]) * e - h / 2 / z, lit = node(n), beat = b % 1, seen = (l, u, r, d) => r > X && l < X + w / z && d > Y && u < Y + h / z;
+  x.fillStyle = '#18181b'; x.fillRect(0, 0, w, h); x.save(); x.scale(z, z); x.translate(-X, -Y); x.fillStyle = '#34343a'; for (let i = Math.floor(X / 60) * 60; i < X + w / z; i += 60) for (let j = Math.floor(Y / 60) * 60; j < Y + h / z; j += 60) x.fillRect(i, j, 4, 4);
+  for (const [i, o, j, v, kind] of G.l) {
+    const A = G.n[i], B = G.n[j], x1 = A[0] + A[2], y1 = Math.min(A[1] + 44 + o * 20, A[1] + A[3] - 8), x2 = B[0], y2 = Math.min(B[1] + 44 + v * 20, B[1] + B[3] - 8), c = Math.max(40, Math.abs(x2 - x1) / 2); if (!seen(Math.min(x1, x2) - c, Math.min(y1, y2), Math.max(x1, x2) + c, Math.max(y1, y2))) continue;
+    const hot = i === lit || j === lit; x.strokeStyle = WIRE[kind] || '#9a9aa2'; x.globalAlpha = hot ? 1 : .85; x.lineWidth = hot ? 11 : 6; x.beginPath(); x.moveTo(x1, y1); x.bezierCurveTo(x1 + c, y1, x2 - c, y2, x2, y2); x.stroke();
+    if (hot) { const u = beat, m = 1 - u, at = (a0, a1, a2, a3) => m * m * m * a0 + 3 * m * m * u * a1 + 3 * m * u * u * a2 + u * u * u * a3; x.fillStyle = '#fff'; x.beginPath(); x.arc(at(x1, x1 + c, x2 - c, x2), at(y1, y1, y2, y2), 15, 0, 7); x.fill(); }
+  }
+  x.globalAlpha = 1; x.font = '500 17px -apple-system, system-ui, sans-serif'; x.textBaseline = 'middle';
+  G.n.forEach(([l, u, W1, H1, name, pic], i) => {
+    if (!seen(l, u, l + W1, u + H1)) return; x.fillStyle = '#3b3b43'; x.beginPath(); x.roundRect(l, u, W1, H1, 10); x.fill(); x.save(); x.clip(); x.fillStyle = '#54545e'; x.fillRect(l, u, W1, 30);
+    x.fillStyle = '#e6e6ea'; x.fillText(name, l + 28, u + 16, W1 - 36); x.fillStyle = i === lit ? '#4ade80' : '#77777f'; x.beginPath(); x.arc(l + 15, u + 15, 5, 0, 7); x.fill();
+    if (pic && H1 > 170) cover(x, self, l + 12, u + 90, W1 - 24, H1 - 102); else { x.fillStyle = '#26262c'; for (let y = u + 84; y < u + H1 - 24; y += 28) x.fillRect(l + 14, y, W1 - 28, 20); } x.restore();
+    if (i === lit) { x.strokeStyle = '#4ade80'; x.lineWidth = 5 + 5 * (1 - beat); x.beginPath(); x.roundRect(l, u, W1, H1, 10); x.stroke(); x.fillStyle = '#4ade80'; x.fillRect(l, u + 30, W1 * (b / hold - n), 5); }
+  }); x.restore();
+}
 function reel(k, w, h, t) {
+  if (k === 'node' || k === 'wire') return comfy && graph(k, w, h, t);
   if (k === 'self') return x.drawImage(self, 0, 0, w, h);
   if (k === 'strip') { PASS.forEach((p, i) => { x.save(); x.translate(w * i / PASS.length, 0); reel(p, w / PASS.length + 1, h, t); x.restore(); }); return; }
   const s = shot(k, t); if (!s) return; if (quads?.[k] && k !== 'front') { cover(lap.getContext('2d'), E.canvas, 0, 0, 480, 270); screen(quads[k][s[1]].map(([u, v]) => [u * w, v * h])); } x.drawImage(s[0], 0, 0, w, h);
@@ -125,15 +146,16 @@ const wait = async f => { while (!f()) { if (M.error) throw new Error(M.error); 
   E.render = t => { const k = taken(t); if (k) { const s = mine[k.m]; x = s.c.getContext('2d'); x.clearRect(0, 0, s.c.width, s.c.height); reel(s.m, s.c.width, s.c.height, t); x = screenX; E.upload(s.tex, s.c); } render(t); if (live()) draw(t, k); if (cv.hidden === live()) place(); };
   // Offline render: every shot on screen is unpacked before the frame is drawn, so nothing depends on speed.
   M.shot = async t => {
-    const k = taken(t), names = [...(on.desk ? desk(t).pos.map(p => p[4]) : []), k && mine[k.m].m].flatMap(n => n === 'strip' ? PASS : n && n !== 'self' ? [n] : []);
-    await E.prepare(t, 0); for (const n of new Set(names)) { shot(n, t); while (!open[n].get(at(t))) await new Promise(r => setTimeout(r)); } E.render(t); return (live() ? cv : view).toDataURL('image/jpeg', .94);
+    const k = taken(t), names = [...(on.desk ? desk(t).pos.map(p => p[4]) : []), k && mine[k.m].m].flatMap(n => n === 'strip' ? PASS : packs[n] ? [n] : []);
+    await E.prepare(t, 0); for (const n of new Set(names)) while (shot(n, t)?.[1] !== at(t)) await new Promise(r => setTimeout(r)); E.render(t); return (live() ? cv : view).toDataURL('image/jpeg', .94);
   };
   if (rec) view.captureStream = n => live() ? cv.captureStream(n) : rec(n);
   const set = Object.assign(document.createElement('div'), { className: 'set' }); set.setAttribute('role', 'group'); set.setAttribute('aria-label', 'Behind the scenes');
   for (const [k, name] of [['desk', 'BTS'], ['me', 'Zak'], ['bw', 'B/W']]) { const b = Object.assign(document.createElement('button'), { textContent: name, onclick: () => { on[k] = !on[k]; b.setAttribute('aria-pressed', on[k]); if (k === 'me') document.querySelector('[data-dir][aria-pressed=true]').click(); else again(); } }); b.setAttribute('aria-pressed', on[k]); set.append(b); }
   const again = () => E.lastT >= 0 && E.render(E.lastT); $('play').after(set);
-  document.querySelector('#shape [data-k="9:16"]').click(); document.querySelector('#looks [title=Auto]').click(); document.querySelector('[data-dir=autopsy]').click(); place(); M.bts = { on, get takes() { return takes; }, cv };
+  document.querySelector('#shape [data-k="9:16"]').click(); document.querySelector('#looks [title=Auto]').click(); document.querySelector('[data-dir=autopsy]').click(); place(); M.bts = { on, graph: (k, c, t) => { x = c.getContext('2d'); graph(k, c.width, c.height, t); x = screenX; }, get takes() { return takes; }, cv };
   quads = await fetch('media/desk-quads.json').then(r => r.json());
+  comfy = await fetch('media/comfy.json').then(r => r.json());
   for (const k of [...ME, ...PASS]) packs[k] = (await fetch(`media/bts-${k}.json`).then(r => r.json())).frames.map(f => new Blob([Uint8Array.from(atob(f), c => c.charCodeAt(0))], { type: 'image/webp' }));
   M.btsReady = true; again();
 })().catch(e => { M.btsError = e.message; console.error('bts', e); });
