@@ -564,7 +564,7 @@ export class Engine {
     const gl = this.gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, alpha: false });
     if (!gl) throw new Error('This browser has no WebGL2.');
     this.canvas = canvas; this.scenes = []; this.cuts = []; this.lastT = -1;
-    this.set = { motion: 1, strobe: .8, boxes: 1, edge: 1, grain: .55, bloom: 1, logo: 1, words: 1, solid: 1, him: 1, vocal: 1, ai: .7, look: -1, screen: 1, glass: GLASS0.map(q => [...q]) };
+    this.set = { motion: 1, strobe: .8, boxes: 1, edge: 1, grain: .55, bloom: 1, logo: 1, words: 1, solid: 1, him: 1, vocal: 1, ai: .7, look: -1, screen: 5, glass: GLASS0.map(q => [...q]) };
     const prog = (v, f) => {
       const P = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const S = gl.createShader(t); gl.shaderSource(S, s); gl.compileShader(S); if (!gl.getShaderParameter(S, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(S)); gl.attachShader(P, S); }
       gl.bindAttribLocation(P, 0, 'p'); gl.linkProgram(P); const u = {};

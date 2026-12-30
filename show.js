@@ -15,7 +15,7 @@ export const CHAINS = [
 // e: energy levels it may play on (0 breakdown, 1 groove, 2 drop), any if left out. Missing ones are skipped.
 export const CLIPS = [
   // Motion LoRA grown over Blender depth, then (skin) wrapped back onto the 3D model. print: already ink on paper, other looks only change the paper. snd: the depth was the track itself, spectrum and stereo (workflow/comfy/hear.py).
-  ...['lora-army', 'lora-beat', 'lora-blades', 'lora-carhub', 'lora-carouroboros', 'lora-dive', 'lora-gallop', 'lora-ribs', 'skin-dove', 'skin-doveeye', 'skin-horse', 'snd-demon', 'snd-moth', 'snd-rose', 'lora-pillsplit', 'lora-pillheart', 'lora-pillcanyon', 'lora-pump-shatter', 'lora-shatter-cathedral', 'lora-shatter-ribs', 'lora-split-angel', 'lora-split-dove', 'lora-melt-eyepill', 'lora-melt-heart'].map(n => ({ file: 'f-' + n, name: n.replace('-', ' '), print: 1, turn: ['lora-carouroboros', 'lora-dive', 'lora-melt-eyepill'].includes(n) })), // turn: looks right on its side, fills a tall frame
+  ...['lora-army', 'lora-beat', 'lora-blades', 'lora-carhub', 'lora-carouroboros', 'lora-dive', 'lora-gallop', 'lora-ribs', 'skin-dove', 'skin-doveeye', 'skin-horse', 'snd-demon', 'snd-moth', 'snd-rose', 'lora-pillsplit', 'lora-pillheart', 'lora-pillcanyon', 'lora-pump-shatter', 'lora-shatter-cathedral', 'lora-shatter-ribs', 'lora-split-angel', 'lora-melt-eyepill', 'lora-melt-heart'].map(n => ({ file: 'f-' + n, name: n.replace('-', ' '), print: 1, turn: ['lora-carouroboros', 'lora-dive', 'lora-melt-eyepill'].includes(n) })), // turn: looks right on its side, fills a tall frame
   ...['eyetunnel', 'mothrain'].map(n => ({ file: 'f-lora-' + n, name: 'lora ' + n, own: 1, turn: n === 'eyetunnel' })), // realistic: LoRA at .45, snapped with --real
   ...['pair', 'tunnel'].map(n => ({ file: 'f-bike-' + n, name: 'bike ' + n, only: 'shadow', turn: n === 'tunnel' })), // only: kept for one direction
   ...['split', 'heart', 'canyon', 'tunnel', 'rain'].map(n => ({ file: 'f-pill-' + n, name: 'pill ' + n, turn: n === 'tunnel' })),
@@ -27,12 +27,12 @@ export const SCENES = [
   ...['wolves', 'angel'].map(file => ({ name: file, file, ink: 1 })),
   ...['pillcross', 'pillheart'].map(file => ({ name: file, file, bw: 1, tall: .5, carve: .08 })),
   ...['eyeball', 'wheel'].map(file => ({ name: file, file, bw: 1, tall: .5, only: 'shadow' })), // drawn by workflow/tiles.py
-  ...['handala', 'chromedove'].map(file => ({ name: file, file, bw: 1, turn: file === 'handala' })),
+  { name: 'handala', file: 'handala', bw: 1, turn: true },
   ...['spinerose', 'goat', 'swords'].map(file => ({ name: file, file, red: 1 })),
   ...['choir', 'circle', 'deity', 'hands', 'organ', 'skull', 'slit', 'thorns'].map(file => ({ name: file, file })),
   ...['procession', 'stitch', 'pill'].map(file => ({ name: file, file, e: [0, 1] })), ...['horse', 'moth', 'vortex'].map(file => ({ name: file, file, e: [1, 2], turn: file === 'vortex' })),
 ];
-export const MOOD = [['tootheye', 'Eye ringed with teeth'], ['ref-fuckin-dj-cover', 'Eye sigil cover'], ['angel', 'Moth-winged angel with a speaker for a face, black ink on red'], ['xraycar', 'X-ray of a car with a ribcage inside'], ['ref-tongue-sigil', 'Tribal sigil on a tongue'], ['chromedove', 'Dove with wings made of fingers'], ['rosewheel', 'Rose growing out of a wheel'], ['deity', 'Antlered figure with an eclipse for a face'], ['handala', 'Mandala of hands growing out of hands'], ['ref-sad-girl-techno-club-cover', 'Night-vision green smoke with red blackletter'], ['skull', 'Mirror-ball skull with a halo of nails'], ['goat', 'Goat skull with branching antlers, red xerox on black'], ['ref-decks-side-upright', 'The artist at the decks'], ['ribwings', 'Ribcage opening into wings'], ['moth', 'Moth with razor blade wings'], ['wolves', 'Wolves breaking into thorns']];
+export const MOOD = [['tootheye', 'Eye ringed with teeth'], ['ref-fuckin-dj-cover', 'Eye sigil cover'], ['angel', 'Moth-winged angel with a speaker for a face, black ink on red'], ['xraycar', 'X-ray of a car with a ribcage inside'], ['ref-tongue-sigil', 'Tribal sigil on a tongue'], ['rosewheel', 'Rose growing out of a wheel'], ['deity', 'Antlered figure with an eclipse for a face'], ['handala', 'Mandala of hands growing out of hands'], ['ref-sad-girl-techno-club-cover', 'Night-vision green smoke with red blackletter'], ['skull', 'Mirror-ball skull with a halo of nails'], ['goat', 'Goat skull with branching antlers, red xerox on black'], ['ref-decks-side-upright', 'The artist at the decks'], ['ribwings', 'Ribcage opening into wings'], ['moth', 'Moth with razor blade wings'], ['wolves', 'Wolves breaking into thorns']];
 export const DIRS = { shadow: 'Bare silhouettes melting into each other, built out of words, pills, wires and themselves.', riot: 'Ink, xerox and porcelain that keep turning into the next thing. Hits on the kick.', autopsy: 'Morphs that jump on the kick while the machine dissects the frame.', toner: 'One flat paper, one worn ink. The hit swaps them.', mass: 'One endless slow melt. Never cuts.' };
 const INK = ', black ink on flat blood red, dense engraving and screenprint grain, 16:9, no text', XEROX = ', high-contrast photocopied photograph, blood red on dirty near-black, thresholded grain, one subject dead center, 16:9, no text', BONE = ', stark black and white 3D render, wet porcelain on pure black, hard white studio light, 16:9, no text';
 // The Ink direction hits these frames at these times.
@@ -46,7 +46,6 @@ export const BOARD = [
   [124, 'him', 'Breakdown. Him, alone, arms up.', ''],
   [142, 'procession', 'They walk.', ''],
   [174, 'skull', 'Straight at the crowd.', ''],
-  [198, 'chromedove', 'Slams to black and white.', 'Dove with wings made of long fingers, frozen mid-flight, dripping liquid chrome' + BONE],
   [211, 'deity', 'No face. It runs it now.', ''],
   [223, 'army', 'One of them. Then all of them.', ''],
   [235, 'moth', 'Razor wings.', ''],
@@ -69,7 +68,7 @@ export const EXTRA = ['AM', 'I', 'EVERYTHING', 'KNOW', 'LAST', 'MACHINE', 'US', 
 export const DOUBTS = [['YOU ARE REAL', 'YOU ARE NOT REAL'], ['NOTHING IS REAL', 'EVERYTHING IS REAL'], ['I AM ALIVE', 'AM I ALIVE'], ['WE BUILT THE MACHINE', 'THE MACHINE BUILT US'], ['LET GO', 'NEVER LET GO'], ['THEY KNOW', 'THEY KNOW NOTHING'], ['YOU ARE HERE', 'ARE YOU HERE'], ['TRUST THIS', 'TRUST NOTHING'], ['STOP THINKING', 'WHO IS THINKING'], ['THIS IS THE LAST HOUR', 'THIS IS NOT THE LAST HOUR'], ['STAY HUMAN', 'WHO IS HUMAN']];
 
 // Pictures that still read as a bare silhouette: the Shadow direction plays only these, and elsewhere only these turn into shadows.
-export const SHADE = new Set(['wolves', 'angel', 'eyeball', 'wheel', 'pillcross', 'pillheart', 'handala', 'chromedove', 'spinerose', 'goat', 'swords', 'circle', 'deity', 'hands', 'organ', 'skull', 'thorns', 'horse', 'moth',
+export const SHADE = new Set(['wolves', 'angel', 'eyeball', 'wheel', 'pillcross', 'pillheart', 'handala', 'spinerose', 'goat', 'swords', 'circle', 'deity', 'hands', 'organ', 'skull', 'thorns', 'horse', 'moth',
   ...['monk-beast', 'beast-blade', 'rosewheel-vinylwheel', 'vinylwheel-toothrecord', 'toothrecord-tootheye', 'tootheye-eyepill', 'eyepill-sworddove', 'sworddove-ribwings', 'ribwings-xraycar', 'car-lora', 'car-skin', 'rider-wolves', 'wolves-stampede', 'jester-vinyleye', 'cathedral-eye', 'eye-vortex', 'palms-handala',
     'lora-army', 'lora-beat', 'lora-blades', 'lora-carhub', 'lora-carouroboros', 'lora-dive', 'lora-gallop', 'skin-dove', 'skin-doveeye', 'snd-demon', 'snd-moth', 'lora-pillsplit', 'lora-pillheart', 'lora-pilltunnel', 'lora-eyetunnel', 'lora-mothrain', '3d-beat', '3d-blades', '3d-flock', '3d-gallop', 'car-swarm', 'car-hearse', 'car-lights', 'bike-pair', 'bike-tunnel'].map(n => 'f-' + n)]);
 

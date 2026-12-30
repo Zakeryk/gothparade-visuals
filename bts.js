@@ -3,7 +3,7 @@ let LIVE = false, WALL = new URLSearchParams(location.search).has('wall'); // ma
 const M = window.machine, $ = id => document.getElementById(id), view = $('view'); let H = 1920, W = 1080; // the desk, in its own pixels
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), rng = s => () => ((s = Math.imul(s ^ s >>> 15, 1 | s) + 0x6D2B79F5 | 0), ((s ^ s >>> 14) >>> 0) / 4294967296);
 const make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
-const cv = make(1080, 1920), screenX = cv.getContext('2d'), self = make(540, 960), lap = make(480, 270), ALONE = location.hash === '#master', on = { desk: true, bw: !WALL, me: true };
+const cv = make(1080, 1920), screenX = cv.getContext('2d'), self = make(540, 960), lap = make(480, 270), ALONE = location.hash === '#master', on = { desk: true, bw: false, me: true };
 let x = screenX, E, a, steps, home, quads, comfy, takes = [], mine;
 const PASS = ['clay', 'horses', 'skull', 'wheel'], ME = ['side', 'over', 'front', 'top'];
 const REELS = { side: [800, 450], front: [480, 600], over: [540, 960], top: [540, 540], ...Object.fromEntries(PASS.map(k => [k, [480, 266]])), strip: [1920, 266], self: [540, 960], node: [760, 480], wire: [560, 520] };
