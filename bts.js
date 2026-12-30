@@ -1,16 +1,17 @@
-// The behind-the-scenes desk over the running machine. One engine feeds the show, the stage panel and the laptop.
-const M = window.machine, $ = id => document.getElementById(id), view = $('view'), H = 1920; let W = 1080;
+// Private, never in public-build: the behind-the-scenes desk over the running machine. One engine feeds the show, the stage panel and the laptop.
+let LIVE = false, WALL = new URLSearchParams(location.search).has('wall'); // master view: LIVE on the page, WALL alone for the offline render
+const M = window.machine, $ = id => document.getElementById(id), view = $('view'); let H = 1920, W = 1080; // the desk, in its own pixels
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), rng = s => () => ((s = Math.imul(s ^ s >>> 15, 1 | s) + 0x6D2B79F5 | 0), ((s ^ s >>> 14) >>> 0) / 4294967296);
 const make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
-const cv = make(1080, 1920), screenX = cv.getContext('2d'), self = make(540, 960), lap = make(480, 270), on = { desk: true, bw: true, me: true };
+const cv = make(1080, 1920), screenX = cv.getContext('2d'), self = make(540, 960), lap = make(480, 270), ALONE = location.hash === '#master', on = { desk: true, bw: !WALL, me: true };
 let x = screenX, E, a, steps, home, quads, comfy, takes = [], mine;
-const PASS = ['clay', 'horses', 'skull', 'wheel', 'king'], ME = ['side', 'over', 'hands', 'front', 'top'];
-const REELS = { side: [800, 450], front: [480, 600], over: [540, 960], hands: [700, 300], top: [540, 540], ...Object.fromEntries(PASS.map(k => [k, [480, 266]])), strip: [2400, 266], self: [540, 960], node: [760, 480], wire: [560, 520] };
-const ORDER = ['self', 'node', 'king', 'top', 'wire', 'side', 'strip', 'over', 'hands', 'skull', 'side', 'horses', 'node', 'self', 'top', 'wire', 'clay', 'hands', 'front', 'wheel'], STAGE = 2;
+const PASS = ['clay', 'horses', 'skull', 'wheel'], ME = ['side', 'over', 'front', 'top'];
+const REELS = { side: [800, 450], front: [480, 600], over: [540, 960], top: [540, 540], ...Object.fromEntries(PASS.map(k => [k, [480, 266]])), strip: [1920, 266], self: [540, 960], node: [760, 480], wire: [560, 520] };
+const ORDER = ['self', 'node', 'horses', 'top', 'wire', 'side', 'strip', 'over', 'skull', 'side', 'horses', 'node', 'self', 'skull', 'wire', 'clay', 'front', 'wheel'], STAGE = 2;
 // The show is the main event: few small windows, parked in a band at the top or the bottom so the middle stays open.
-const BAND = [[100, 520], [1400, 1830]], park = (y, h) => { const [lo, hi] = BAND[+(y + h / 2 > H / 2)]; return clamp(y, lo, Math.max(lo, hi - h)); };
+const park = (y, h) => { const [lo, hi] = [[H * .052, H * .27], [H * .73, H * .953]][+(y + h / 2 > H / 2)]; return clamp(y, lo, Math.max(lo, hi - h)); };
 const RIG = [[.27, .04, .46, .66], [.02, .14, .15, .56], [.83, .14, .15, .56], [.19, .04, .04, .92], [.77, .04, .04, .92], [.33, .78, .34, .18]];
-const lay = () => { home = [[.93 * W - 200, 130, 200, 212], [.06 * W, 1690, 300, 124], [W - 750, 1420, 690, 254], ...[['side', .06 * W, 120, 380], ['over', .06 * W, 1410, 140]].map(([k, X, y, w]) => [X, y, w, Math.round(w * REELS[k][1] / REELS[k][0]) + 24, k])]; steps = script(a.dur); };
+const lay = () => { home = [[.93 * W - 200, 130, 200, 212], [.06 * W, H - 230, 300, 124], [W - 750, H - 500, 690, 254], ...[['side', .06 * W, 120, 380], ['over', .06 * W, H - 510, 140]].map(([k, X, y, w]) => [X, y, w, Math.round(w * REELS[k][1] / REELS[k][0]) + 24, k])]; steps = script(a.dur); };
 
 // The hand: reach, grab, drag, let go, think.
 function script(dur) {
@@ -55,16 +56,22 @@ const scope = [
   (w, h, i0) => { for (let k = 1; k < 6; k++) line([[w * k / 6, 0], [w * k / 6, h]], '#e1060044', 1); [[a.R, '#e10600'], [a.L, '#f2ede3']].forEach(([ch, c]) => line(bands(ch, i0, 72).map((v, j) => [w * j / 71, h * (.97 - .9 * v)]), c, 1.6)); },
   (w, h, i0) => [a.L, a.R].forEach((ch, s) => { const m = h * (.27 + .46 * s); line([[0, m], [w, m]], '#e1060066', 1); line(Array.from({ length: 420 }, (_, k) => [w * k / 419, m - h * .2 * clamp(ch[i0 + Math.floor(k * N / 420)] || 0, -1, 1)]), '#f2ede3', 1.3); }),
   (w, h, i0) => { line([[w / 2, 0], [w / 2, h]], '#e1060088', 1); [a.L, a.R].forEach((ch, s) => bands(ch, i0, 40).forEach((v, j) => { const y = h * (.98 - .96 * (j + .5) / 40); line([[w / 2 + (s ? 3 : -3), y], [w / 2 + (s ? 3 : -3) + (s ? 1 : -1) * v * w * .46, y]], '#f2ede3', 2.4); })); }];
-function screen(q) { // the live show, bent onto the laptop in the shot; the shot itself is drawn over it with a hole where the screen is
+function screen(q, c = lap, X = 0, Y = 0, CW = c.width, CH = c.height) { // the live show, bent onto the laptop in the shot; the shot itself is drawn over it with a hole where the screen is
   const [A, B, C, D] = q, sx = A[0] - B[0] + C[0] - D[0], sy = A[1] - B[1] + C[1] - D[1], dx1 = B[0] - C[0], dx2 = D[0] - C[0], dy1 = B[1] - C[1], dy2 = D[1] - C[1], det = dx1 * dy2 - dx2 * dy1, g = (sx * dy2 - dx2 * sy) / det, h = (dx1 * sy - sx * dy1) / det;
-  const at = (u, v) => { const z = g * u + h * v + 1; return [((B[0] - A[0] + g * B[0]) * u + (D[0] - A[0] + h * D[0]) * v + A[0]) / z, ((B[1] - A[1] + g * B[1]) * u + (D[1] - A[1] + h * D[1]) * v + A[1]) / z]; }, c = lap, M = 10, N = 6, cw = c.width / M, ch = c.height / N;
-  for (let j = 0; j < N; j++) for (let i = 0; i < M; i++) { const p = at(i / M, j / N), r = at((i + 1) / M, j / N), s = at(i / M, (j + 1) / N); x.save(); x.transform((r[0] - p[0]) / cw, (r[1] - p[1]) / cw, (s[0] - p[0]) / ch, (s[1] - p[1]) / ch, p[0], p[1]); x.drawImage(c, i * cw, j * ch, cw, ch, 0, 0, cw + 3, ch + 3); x.restore(); }
+  const at = (u, v) => { const z = g * u + h * v + 1; return [((B[0] - A[0] + g * B[0]) * u + (D[0] - A[0] + h * D[0]) * v + A[0]) / z, ((B[1] - A[1] + g * B[1]) * u + (D[1] - A[1] + h * D[1]) * v + A[1]) / z]; }, M = 10, N = 6, cw = CW / M, ch = CH / N;
+  for (let j = 0; j < N; j++) for (let i = 0; i < M; i++) { const p = at(i / M, j / N), r = at((i + 1) / M, j / N), s = at(i / M, (j + 1) / N); x.save(); x.transform((r[0] - p[0]) / cw, (r[1] - p[1]) / cw, (s[0] - p[0]) / ch, (s[1] - p[1]) / ch, p[0], p[1]); x.drawImage(c, X + i * cw, Y + j * ch, cw, ch, 0, 0, cw + 3, ch + 3); x.restore(); }
 }
 
 const cover = (x, c, X, Y, w, h) => { const k = Math.min(c.width / w, c.height / h); x.drawImage(c, (c.width - w * k) / 2, (c.height - h * k) / 2, w * k, h * k, X, Y, w, h); };
 // Shots stay packed; only the next few frames of the open ones are unpacked, so a phone can hold them.
-const packs = {}, open = {}, at = t => Math.floor(((t - a.phase) / a.p / 8 % 1 + 1) % 1 * 74);
+const packs = {}, open = {}, at = t => { const v = (t - a.phase) / a.p / 8, n = Math.floor((v % 1 + 1) % 1 * 74); return WALL && Math.floor(v) & 1 ? 73 - n : n; };
 function shot(k, t) {
+  if (LIVE) { // there and back: unpack ahead in the direction he moves, and hold the last picture until the next is ready
+    const o = open[k] ||= new Map(), P = packs[k]; if (!P) return null; const want = [0, 1, 2, 3, 4].map(i => at(t + i * a.p * 8 / 74)), hit = o.get(want[0]);
+    for (const m of want) if (!o.has(m)) { o.set(m, null); createImageBitmap(P[m]).then(b => o.set(m, b), () => o.delete(m)); }
+    if (hit) o.last = want[0]; for (const [m, b] of o) if (b && m !== o.last && !want.includes(m)) { if (o.last == null || !o.get(o.last)) o.last = m; else { b.close(); o.delete(m); } }
+    return o.get(o.last) ? [o.get(o.last), o.last] : null;
+  }
   const n = at(t), o = open[k] ||= new Map(), P = packs[k]; if (!P) return null;
   for (let i = 0; i < 6; i++) { const m = (n + i) % 74; if (!o.has(m)) { o.set(m, null); createImageBitmap(P[m]).then(b => o.has(m) ? o.set(m, b) : b.close(), () => o.delete(m)); } }
   let last = null; for (let i = 0; i < 6 && !last; i++) { const m = (n - i + 74) % 74, b = o.get(m); if (b) last = [b, m]; }
@@ -94,7 +101,7 @@ function reel(k, w, h, t) {
   if (k === 'node' || k === 'wire') return comfy && graph(k, w, h, t);
   if (k === 'self') return x.drawImage(self, 0, 0, w, h);
   if (k === 'strip') { PASS.forEach((p, i) => { x.save(); x.translate(w * i / PASS.length, 0); reel(p, w / PASS.length + 1, h, t); x.restore(); }); return; }
-  const s = shot(k, t); if (!s) return; if (quads?.[k] && k !== 'front') { cover(lap.getContext('2d'), E.canvas, 0, 0, 480, 270); screen(quads[k][s[1]].map(([u, v]) => [u * w, v * h])); } x.drawImage(s[0], 0, 0, w, h);
+  const s = shot(k, t); if (!s) return; if (quads?.[k] && k !== 'front') { cover(lap.getContext('2d'), LIVE ? small : E.canvas, 0, 0, 480, 270); screen(quads[k][s[1]].map(([u, v]) => [u * w, v * h])); } x.drawImage(s[0], 0, 0, w, h);
 }
 // The avatar glitches in as the whole picture: a few quarter-beat flashes, then two to eight beats, treated like any other scene.
 function invade() {
@@ -114,6 +121,7 @@ function invade() {
   }
 }
 function camera(t) { // punches in on the hand in some bars, a small push on every kick
+  if (E.sung(t)) return [1, W / 2, H / 2]; // a sung word gets the whole frame, never cropped
   const b = (t - a.phase) / a.p, n = Math.floor(b / 4), r = rng(n * 733 + 19), hot = a.blocks.findLast(k => k.t <= t + .01)?.level === 2; r(); const plan = r() < (hot ? .6 : .35) ? [[1, 1.1, 1.2, 1.35], [1.25, 1.25, 1, 1], [1, 1, 1.3, 1.15], [1.35, 1.2, 1.1, 1]][Math.floor(r() * 4)] : [1, 1, 1, 1];
   const q = Math.floor(b), i = q - n * 4, into = (b - q) * a.p, was = i > 0 ? plan[i - 1] : 1, e = 1 - (1 - clamp(into / .1)) ** 3, z = (was + (plan[Math.max(0, i)] - was) * e) * (1 + .018 * Math.exp(-into * 11)), h = desk(a.phase + n * 4 * a.p + a.p).hand;
   return [z, clamp(h[0], W / 2 / z, W - W / 2 / z), clamp(h[1], H / 2 / z, H - H / 2 / z)];
@@ -128,34 +136,184 @@ function windows(t) {
   });
   const [X, Y] = d.hand; x.save(); x.translate(X, Y); x.scale(1.8, 1.8); x.beginPath(); [[0, 0], [0, 16.5], [3.8, 13], [6.4, 19], [9, 17.9], [6.5, 12], [11.6, 12]].forEach(p => x.lineTo(...p)); x.closePath(); x.fillStyle = '#000'; x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 1.3; x.lineJoin = 'round'; x.stroke(); x.restore();
 }
+// Master view (?wall): every view in its own slice, always on. [x, y, w, h, what]
+const SLICES = [[0, 0, 1080, 610, 'main'], [0, 610, 600, 350, 'side'], [600, 610, 240, 175, 'over'], [840, 610, 240, 175, 'front'], [600, 785, 240, 175, 'words'], [840, 785, 240, 175, 'shots'],
+  [0, 960, 420, 190, 'node'], [0, 1150, 420, 160, 'wire'], [420, 960, 660, 350, 'edit'], [0, 1310, 160, 140, 0], [160, 1310, 310, 140, 1], [470, 1310, 380, 140, 2], [850, 1310, 230, 140, 3],
+  [0, 1450, 460, 280, 'venue', 0], [460, 1450, 336, 280, 'venue', .62], /* the other formats: 16:9 over 9:16, 4:5 and 1:1, which tile exactly */ [796, 1450, 284, 160, 'crop'], [796, 1610, 68, 120, 'crop'], [864, 1610, 96, 120, 'crop'], [960, 1610, 120, 120, 'crop'], ...['clay', 'horses', 'skull', 'wheel'].map((k, i) => [270 * i, 1730, 270, 190, k])], swatch = [];
+const FOCUS = { side: [.49, .42], over: [.5, .42], top: [.45, .5], front: [.5, .3] }; // what a crop keeps
+// The preview tries other treatments on: a new one wipes in every few beats, in a shuffled order (swaps).
+const LOOK9 = ['film', 'print', 'trace', 'thermal', 'night', 'bit', 'bw', 'red', 'bone'], wiper = {};
+function wipes(t) {
+  const c = wiper.c ||= make(720, 413), g = wiper.g ||= c.getContext('webgl2', { preserveDrawingBuffer: true }); if (!wiper.p) {
+    const p = wiper.p = g.createProgram(), sh = (k, src) => { const o = g.createShader(k); g.shaderSource(o, src); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(o)); g.attachShader(p, o); };
+    sh(g.VERTEX_SHADER, `#version 300 es
+out vec2 v; void main(){ v=vec2(gl_VertexID&1,gl_VertexID>>1)*2.; gl_Position=vec4(v*2.-1.,0,1); }`);
+    sh(g.FRAGMENT_SHADER, `#version 300 es
+precision highp float; in vec2 v; out vec4 o; uniform sampler2D s; uniform float k,b,seed; uniform int A,B,W; const vec3 RED=vec3(.882,.024,0.),BONE=vec3(.949,.929,.89); const vec2 R=vec2(720.,413.);
+float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } vec3 S(vec2 u){ return texture(s,u).rgb; } float l(vec2 u){ vec3 c=S(u); return max(c.r*.72,dot(c,vec3(.4,.4,.2))); }
+float edge(vec2 u){ vec2 e=1.6/R; return length(vec2(l(u+vec2(e.x,0))-l(u-vec2(e.x,0)),l(u+vec2(0,e.y))-l(u-vec2(0,e.y)))); }
+vec3 T(int n,vec2 u){ vec2 px=u*R; float q=l(u);
+  float e=edge(u); mat2 M=mat2(.92,-.39,.39,.92); vec2 g=fract(M*px/6.)-.5; float ink=step(length(g),sqrt(clamp(q*1.3,0.,1.))*.68);
+  if(n==0) return mix(BONE*smoothstep(.12,.85,q),RED,smoothstep(.55,.62,q)*step(.12,e)); // film
+  if(n==1) return RED*max(ink*step(.12,q),smoothstep(.6,.8,q)); // print
+  if(n==2) return mix(BONE,RED,smoothstep(.06,.4,e)*.95+.22*q); // trace
+  if(n==3) return mix(vec3(.05,0,0),RED,smoothstep(.05,.5,q))+vec3(.12,.32,.2)*smoothstep(.6,1.,q)+RED*.6*smoothstep(.1,.5,e); // thermal
+  if(n==4) return mix(vec3(.0,.05,.01),vec3(.1,.72,.2),smoothstep(.04,.55,q))+vec3(.75,.25,.7)*smoothstep(.62,.95,q)+vec3(.4,.6,.4)*smoothstep(.2,.6,e); // night
+  if(n==5){ vec2 z=floor(px/8.); float w=l((z+.5)*8./R),d=mod(z.x+z.y,2.); return w>.62?BONE:w>.2+.22*d?RED:vec3(.02,0,0); } // bit
+  if(n==6) return mix(BONE*1.03,vec3(.04),max(step(.6,q)*step(.25,fract(px.y/5.)),smoothstep(.3,.5,e))); // bw
+  if(n==7) return mix(RED,vec3(.03,0,0),max(smoothstep(.45,.2,q)*.0+step(.5,1.-q)*step(.02,.5-length(g)+.1*(1.-q)),smoothstep(.25,.5,e))); // red
+  return BONE*smoothstep(.08,.8,q); } // bone
+void main(){ vec2 u=v,c=(u-.5)*vec2(R.x/R.y,1.); float d=W==0?u.x:W==1?1.-u.y:W==2?(u.x+u.y)*.5:W==3?length(c)/1.01:W==4?fract(u.x*7.)*.5+u.x*.5:W==5?(floor(u.y*9.)*.05+u.x)*.7143:1.-u.x;
+  float e=k*1.04-.02-d; vec3 a=T(e>0.?B:A,u); if(k>0.&&k<1.&&abs(e)<.006) a=vec3(1.); o=vec4(a,1.); }`);
+    g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(p)); g.useProgram(p); g.bindTexture(g.TEXTURE_2D, g.createTexture()); for (const k of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.LINEAR); for (const k of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, k, g.CLAMP_TO_EDGE); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, true); g.viewport(0, 0, 720, 413);
+  }
+  const b = Math.max(0, (t - a.phase) / a.p), S = swaps(), n = Math.max(0, S.findLastIndex(q => q.b <= b)), now = S[n], was = S[n - 1] || now;
+  const F = (k, z) => g.uniform1f(g.getUniformLocation(wiper.p, k), z), I = (k, z) => g.uniform1i(g.getUniformLocation(wiper.p, k), z), u = n ? clamp((b - now.b) / (now.d || .9)) : 1, src = now.z === undefined ? (hold.at = null, E.canvas) : freeze(now.z, b, t);
+  g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, src); F('k', u * u * (3 - 2 * u)); F('b', b); I('A', was.k); I('B', wiper.now = now.k); I('W', now.w); g.drawArrays(g.TRIANGLES, 0, 3); return c;
+}
+// Every so often the filter panel stops on one good frame and runs filters over it back to back. A flat or empty frame is passed over, for up to two beats; one with a sung word on it always is.
+const hold = { at: null, c: make(960, 540), tiny: make(48, 27) };
+function detail(c) { // how much there is to see: contrast times edges
+  const g = hold.tiny.getContext('2d', { willReadFrequently: true }); g.drawImage(c, 0, 0, 48, 27); const d = g.getImageData(0, 0, 48, 27).data, v = i => d[i * 4] * .5 + d[i * 4 + 1] * .3 + d[i * 4 + 2] * .2; let m = 0, q = 0, e = 0; for (let i = 0; i < 1296; i++) { const l = v(i); m += l; q += l * l; if (i % 48) e += Math.abs(l - v(i - 1)); }
+  m /= 1296; return Math.sqrt(Math.max(0, q / 1296 - m * m)) * e / 1296;
+}
+function freeze(z, b, t) { if (hold.at !== z) { if (E.sung(t) || b - z < 2 && (hold.score = detail(E.canvas)) < 700) return E.canvas; hold.at = z; hold.t = t; hold.c.getContext('2d').drawImage(E.canvas, 0, 0, 960, 540); } return hold.c; }
+const title = f => f.replace(/^f-/, '').replace(/^me-/, 'zak-'), shots = { img: new Image(), names: [] };
+function sheet(w, h, t) { // every shot there is, a box on the one playing; the view slides after it
+  const { img, names } = shots, n = E.cuts.findLastIndex(q => q.t <= t + .001), z = .42, CW = 452, CH = 82, spot = c => { const i = names.indexOf(title(E.scenes[c.s]?.file || '')); return i < 0 ? null : [i % 4 * CW, Math.floor(i / 4) * CH]; }; if (!img.naturalWidth || n < 0) return;
+  let at = null, now = null; for (let i = Math.max(0, n - 12); i <= n; i++) { const p = spot(E.cuts[i]); if (i === n) now = p; if (!p) continue; at ||= p; const k = Math.exp(-((i === n ? t : E.cuts[i + 1].t) - E.cuts[i].t) / .13); at = at.map((v, d) => p[d] + (v - p[d]) * k); } if (!at) return;
+  const vw = w / z, vh = h / z, p = now || at, keep = (v, lo, hi, max) => clamp(clamp(v, lo, hi), 0, max), X = keep(at[0] + CW / 2 - vw / 2, p[0] + CW + 6 - vw, p[0] - 10, img.naturalWidth - vw), Y = keep(at[1] + CH / 2 - vh / 2, p[1] + CH + 8 - vh, p[1] - 8, img.naturalHeight - vh); // the box never leaves the slot
+  x.drawImage(img, X, Y, vw, vh, 0, 0, w, h);
+  if (!now) return; const [l, u, bw, bh] = [(now[0] - X) * z, (now[1] - Y) * z, (CW - 3) * z, (CH - 1) * z]; x.fillStyle = '#0005'; x.beginPath(); x.rect(0, 0, w, h); x.rect(l, u, bw, bh); x.fill('evenodd'); x.strokeStyle = '#f2ede3'; x.lineWidth = 2.5; x.strokeRect(l, u, bw, bh);
+}
+const seen = document.createElement('canvas'); seen.width = 960; seen.height = 540; // the finished main panel, for the stages
+const bricks = new Image(), BRICKS = { 1: [0, 20], 2: [20, 4], 3: [24, 4], 7: [32, 16], 8: [30, 2] }; // which cells of tiles.png each kind of brick uses, see BRICK in engine.js
+function words(w, h, t) { // the bricks: a box only while the show is really built from them, moving to another one in use every beat. Otherwise the sheet drifts by, dim
+  if (!bricks.naturalWidth) return; const z = .4, CW = 256, CH = 144, b = (t - a.phase) / a.p, n = Math.floor(b), use = BRICKS[E.brickNow], vw = w / z, vh = h / z; let X = (2048 - vw) * (.5 - .5 * Math.cos(t * .11)), Y = (864 - vh) * (.5 - .5 * Math.cos(t * .17)), p;
+  if (use) { const pick = n => { const [from, many] = use, i = from + ((n * 7 % many) + many) % many; return [i % 8 * CW, Math.floor(i / 8) * CH]; }, q = pick(n - 1), k = Math.exp(-(b - n) * a.p / .07), view = (d, c, v, full) => clamp(clamp(p[d] + (q[d] - p[d]) * k + c / 2 - v / 2, p[d] + c + 8 - v, p[d] - 8), 0, full - v); p = pick(n); X = view(0, CW, vw, 2048); Y = view(1, CH, vh, 864); }
+  x.drawImage(bricks, X, Y, vw, vh, 0, 0, w, h); [0, 1].forEach(i => x.drawImage(bricks, (4 + i) * CW, 2 * CH, CW, CH, ((4 + i) * CW - X) * z, (3 * CH - Y) * z, CW * z, CH * z)); // no eyeballs here: pills in their two cells
+  x.fillStyle = '#0009'; x.beginPath(); x.rect(0, 0, w, h); if (!p) return x.fill(); const [l, u, bw, bh] = [(p[0] - X) * z, (p[1] - Y) * z, CW * z, CH * z]; x.rect(l, u, bw, bh); x.fill('evenodd'); x.strokeStyle = '#f2ede3'; x.lineWidth = 2.5; x.strokeRect(l, u, bw, bh);
+}
+let plan;
+function swaps() { // when the next look wipes in, which one and how: uneven gaps on the beat, all nine shuffled before one comes back
+  if (plan?.a === a) return plan.list; const r = rng(913), list = []; let bag = [], b = 0, k = -1, w = -1; r();
+  let wait = 12; const next = () => { if (!bag.length) { bag = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(v => [r(), v]).sort((p, q) => p[0] - q[0]).map(p => p[1]); if (bag[0] === k) bag.push(bag.shift()); } k = bag.shift(); w = (w + 1 + Math.floor(r() * 6)) % 7; };
+  for (const end = (a.dur - a.phase) / a.p; b < end;) {
+    if (b >= wait) { const z = b; for (const d of [1, 1, 1, 1, .5, .5, .5, .5, .5, .5, .5, .5]) { next(); list.push({ b, k, w, d, z }); b += d; } wait = b + 12 + Math.floor(r() * 12); } // a frozen frame: eight beats, one filter wiping in as the last one lands, then twice as fast
+    next(); list.push({ b, k, w }); const hot = a.blocks.findLast(q => q.t <= a.phase + b * a.p + .01)?.level === 2; b += (hot ? [2, 3, 4, 4, 6] : [4, 5, 6, 8])[Math.floor(r() * (hot ? 5 : 4))];
+  }
+  plan = { a, list }; return list;
+}
+function venue(w, h, yaw, g = E.canvas) { // the panels on stage, seen from the floor, straight on or from the side
+  const c = Math.cos(yaw), s = Math.sin(yaw), f = w * (yaw ? 1.06 : .97), eye = h * .8;
+  const at = (X, Y, Z) => { const u = X * c + Z * s, z = 1.12 - X * s + Z * c; return [w * (yaw ? .44 : .5) + u * f / z, eye - (Y - .06) * f / z]; };
+  x.fillStyle = '#000'; x.fillRect(0, 0, w, h);
+  for (const up of [-1, 1]) { for (const [p, q, u, v] of RIG) {
+    const Z = u < .1 ? -.12 : u < .2 ? -.06 : v < .2 ? -.1 : 0, top = (1 - q) * .42, low = (1 - q - v) * .42, L = p - .5, R = p + u - .5, Q = [at(L, up * top, Z), at(R, up * top, Z), at(R, up * low, Z), at(L, up * low, Z)];
+    screen(Q, g, p * g.width, q * g.height, u * g.width, v * g.height); if (up > 0) line([...Q, Q[0]], '#e10600', 1.5); }
+    if (up < 0) { x.fillStyle = '#000000d6'; x.fillRect(0, 0, w, h); } // the floor only half remembers
+  }
+}
+const small = make(960, 540); let sharp = 1, slow = 0, seenAt = 0; // live, the laptops and the stage read one small copy of the show; a phone that can not keep up gets fewer pixels
+// Strobe around a drop, on the show only, under the windows: once a beat through the last bar, half a beat of black, a white hit on the drop, then once a beat for two bars.
+function flash(t) {
+  const d = a.blocks.find(b => b.drop && t >= b.t - 4 * a.p && t < b.t + 8 * a.p); if (!d) return; const b = (t - d.t) / a.p, f = b - Math.floor(b), out = b >= -.5 && b < 0;
+  x.globalAlpha = out ? 1 : Math.max(0, b >= 0 && b < 1 ? 1 - f / .5 : .85 * (1 - f / .3)); x.fillStyle = out ? '#000' : '#f2ede3'; x.fillRect(0, 0, W, H); x.globalAlpha = 1;
+}
+function wall(t, take) {
+  const s = LIVE ? sharp : 1, g = LIVE ? small : E.canvas; if (LIVE) { const d = performance.now() - seenAt; seenAt += d; slow = d > 400 ? 0 : Math.max(0, slow + (d > 45 ? 1 : -1)); if (slow > 90 && sharp === 1) { sharp = 2 / 3; E.resize(); } } if (cv.width !== 1080 * s) { cv.width = 1080 * s; cv.height = 1920 * s; } if (LIVE) small.getContext('2d').drawImage(E.canvas, 0, 0, 960, 540);
+  const i0 = clamp(Math.floor(t * a.rate) - N / 2, 0, a.L.length - N); x = screenX; x.setTransform(s, 0, 0, s, 0, 0); x.fillStyle = '#000'; x.fillRect(0, 0, 1080, 1920);
+  const tried = wipes(t);
+  for (const [X, Y, w, h, k, yaw] of SLICES) {
+    x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip(); x.translate(X, Y);
+    if (k === 'main') { x.scale(h / H, h / H); desktop(t, take); }
+    else if (k === 'shots') sheet(w, h, t);
+    else if (k === 'words') words(w, h, t);
+    else if (k === 'node' || k === 'wire') comfy && graph(k, w, h, t);
+    else if (k === 'edit') { cover(x, tried, 0, 0, w, h); swatch.forEach((m, i) => { // every look in a row, the one being wiped in is outlined
+      const lit = i === wiper.now, c = w / 9, l = i * c, u = h - c; x.fillStyle = '#000'; x.fillRect(l, u, c + 1, c); x.globalAlpha = lit ? 1 : .55; x.drawImage(m, l, u, c, c); x.globalAlpha = 1; if (lit) { x.strokeStyle = '#f2ede3'; x.lineWidth = 3; x.strokeRect(l + 1.5, u + 1.5, c - 3, c - 3); } }); const at = hold.at === null ? t : hold.t, shown = E.scenes[E.cuts.findLast(q => q.t <= at + .001)?.s]?.file; if (shown) { // which shot this is
+        const name = title(shown); x.font = '500 17px "Barlow Condensed"'; const l = w - x.measureText(name).width - 14; x.fillStyle = '#000'; x.fillRect(l, 0, w - l, 25); x.fillStyle = '#f2ede3'; x.fillText(name, l + 7, 18); } }
+    else if (k === 'crop') { const r = Math.min(540 / w, 305 / h); x.drawImage(self, (540 - w * r) / 2, 328 + (305 - h * r) / 2, w * r, h * r, 0, 0, w, h); } // the finished main panel, windows and all
+    else if (k === 'venue') venue(w, h, yaw, seen); else if (scope[k]) { x.translate(8, 8); scope[k](w - 16, h - 16, i0); }
+    else { const [A, B] = REELS[k], z = k === 'clay' || k === 'horses' ? .67 : Math.max(w / A, h / B), [u, v] = FOCUS[k] || [.5, .5], W1 = A * z, H1 = B * z; x.translate(H1 < h ? (w - W1) / 2 : clamp(w / 2 - u * W1, w - W1, 0), H1 < h ? (h - H1) / 2 : clamp(h / 2 - v * H1, h - H1, 0)); reel(k, W1, H1, t); }
+    x.restore();
+  }
+  x.fillStyle = '#f2ede3'; for (const [X, Y, w, h] of SLICES) { if (X) x.fillRect(X - 1, Y, 2, h); if (Y) x.fillRect(X, Y - 1, w, 2); }
+}
 function draw(t, take) {
-  const g = E.canvas, w = Math.round(H * g.width / g.height); if (cv.width !== g.width || cv.height !== g.height) { cv.width = g.width; cv.height = g.height; } if (w !== W) { W = w; lay(); }
-  const show = on.desk && !take?.bare && Math.floor((t - a.phase) / a.p / 8) % 3 !== 2, s = cv.height / H; // every third pair of bars the desk clears
-  x = screenX; x.setTransform(s, 0, 0, s, 0, 0); x.save(); if (show) { const [z, X, Y] = camera(t); x.translate(W / 2, H / 2); x.scale(z, z); x.translate(-X, -Y); }
+  const tall = WALL ? 1420 : 1920; if (tall !== H) { H = tall; W = 0; } // bigger windows in the small top slice
+  if (WALL) return wall(t, take);
+  const g = E.canvas; if (cv.width !== g.width || cv.height !== g.height) { cv.width = g.width; cv.height = g.height; } const s = cv.height / H;
+  x = screenX; x.setTransform(s, 0, 0, s, 0, 0); desktop(t, take);
+}
+// Autopsy: a 3D piece is pinned up and wired to the same thing in the picture, only while that thing is on screen: [piece, from, to (how far into the shot), x, y].
+const SAME = (() => { const car = [['clay', 0, 1, .5, .5]], wheel = [['wheel', 0, 1, .5, .5]], hub = [['wheel', .15, 1, .5, .5]], ribs = [['skull', 0, 1, .5, .5]], run = [['horses', 0, 1, .5, .5]], hearse = [['clay', 0, .5, .3, .5], ['horses', .5, 1, .7, .5]];
+  return { 'f-car-lora': car, 'f-car-skin': car, 'f-car-sweep': car, 'f-car-swarm': car, 'f-car-ouroboros': car, 'f-lora-carouroboros': car, 'f-car-hub': hub, 'f-lora-carhub': hub, 'f-car-hearse': hearse, 'f-car-lights': [['clay', .6, 1, .5, .5]], 'f-ribwings-xraycar': [['clay', .6, 1, .5, .5]],
+    wheel, 'f-rosewheel-vinylwheel': wheel, 'f-vinylwheel-toothrecord': [['wheel', 0, .35, .5, .5]], 'f-tootheye-rosewheel': [['wheel', .65, 1, .5, .5]], 'f-rosewheel-spinerose': [['wheel', 0, .4, .5, .5]],
+    horse: run, 'f-3d-gallop': run, 'f-lora-gallop': run, 'f-rider-wolves': [['horses', 0, .4, .5, .5]], 'f-wolves-stampede': [['horses', .6, 1, .5, .5]], 'f-3d-ribs': ribs, 'f-lora-ribs': ribs, 'f-skin-horse': ribs }; })();
+function exhibit(t, [z, cx, cy]) { // z, cx, cy: where the camera over the desk is, so the box keeps its place on screen
+  const beat = (t - a.phase) / a.p; if (E.away?.parts?.some(p => beat >= p.at && beat < p.at + p.len)) return; // pills cover everything
+  const c = E.cuts.findLast(q => q.t <= t + .001), u = c && (t - c.t) / c.len, m = c && SAME[E.scenes[c.s]?.file]?.find(q => u >= q[1] && u < q[2]); if (!m || E.brickNow) return;
+  const r = rng(Math.floor(c.t * 97) + 23 + m[1] * 50); r(); const k = m[0], w0 = W * (.2 + .1 * r()), h0 = w0 * 266 / 480, w = w0 / z, h = h0 / z, left = m[3] === .5 ? r() < .5 : m[3] < .5, X = cx + ((left ? W * (.04 + .04 * r()) : W * (.96 - .04 * r()) - w0) - W / 2) / z, Y = cy + ((r() < .5 ? H * .06 : H * .94 - h0) - H / 2) / z, P = [W * m[3], H * m[4]], q = W / 90 / z;
+  x.save(); x.strokeStyle = '#f2ede3'; x.lineWidth = W / 900; x.beginPath(); x.moveTo(left ? X + w : X, Y + h / 2); x.lineTo(...P); x.rect(P[0] - q, P[1] - q, q * 2, q * 2); x.stroke(); x.beginPath(); x.rect(X, Y, w, h); x.fillStyle = '#000'; x.fill(); x.save(); x.clip(); x.translate(X, Y); reel(k, w, h, t); x.restore(); x.strokeRect(X, Y, w, h); x.restore();
+}
+function desktop(t, take) { // the show with the windows and the hand over it, H tall
+  const g = E.canvas, w = Math.round(H * g.width / g.height); if (w !== W) { W = w; lay(); }
+  const show = on.desk && !take?.bare && Math.floor((t - a.phase) / a.p / 8) % 3 !== 2; // every third pair of bars the desk clears
+  x.save(); if (show) { const [z, X, Y] = camera(t); x.translate(W / 2, H / 2); x.scale(z, z); x.translate(-X, -Y); }
   x.drawImage(g, 0, 0, W, H); if (on.bw) { x.globalCompositeOperation = 'saturation'; x.fillStyle = '#808080'; x.fillRect(0, 0, W, H); x.globalCompositeOperation = 'source-over'; } // Safari has no canvas filter
-  if (show) windows(t); x.restore(); const p = self.getContext('2d'); p.fillStyle = '#000'; p.fillRect(0, 0, 540, 960); cover(p, cv, 0, 0, 540, 960);
+  if (WALL) { flash(t); if (on.desk && !take) exhibit(t, show ? camera(t) : [1, W / 2, H / 2]); } if (show) windows(t); x.restore(); const p = self.getContext('2d'); p.fillStyle = '#000'; p.fillRect(0, 0, 540, 960); if (WALL) { p.drawImage(cv, 0, 0, cv.width, cv.width * 610 / 1080, 0, 328, 540, 305); seen.getContext('2d').drawImage(cv, 0, 0, cv.width, cv.width * 610 / 1080, 0, 0, 960, 540); } else cover(p, cv, 0, 0, 540, 960);
 }
 // ---------- hook into the page ----------
-const live = () => (on.desk || on.bw || on.me) && !E.stage, place = () => { const r = view.getBoundingClientRect(), o = $('stage').getBoundingClientRect(), q = view.width / view.height, fit = view.dataset.shape && view.dataset.shape !== '16:9' || document.fullscreenElement; Object.assign(cv.style, { left: r.left - o.left + 'px', top: r.top - o.top + 'px', width: r.width + 'px', height: r.height + 'px', objectFit: fit ? 'contain' : 'cover', background: '#000' }); cv.hidden = !live(); };
+const live = () => (WALL || on.desk || on.bw || on.me) && !E.stage, place = () => { const r = view.getBoundingClientRect(), o = $('stage').getBoundingClientRect(), q = view.width / view.height, fit = view.dataset.shape && view.dataset.shape !== '16:9' || document.fullscreenElement; Object.assign(cv.style, { left: r.left - o.left + 'px', top: r.top - o.top + 'px', width: r.width + 'px', height: r.height + 'px', objectFit: fit ? 'contain' : 'cover', background: '#000' }); cv.hidden = !live(); };
 const wait = async f => { while (!f()) { if (M.error) throw new Error(M.error); await new Promise(r => setTimeout(r, 60)); } };
+// #master on the link: only the panels, filling the page. Tap plays and pauses; after the song it goes round again with a new cut.
+function stage() {
+  document.head.append(Object.assign(document.createElement('style'), { textContent: `html,body{overflow:hidden;height:100%}main>*:not(#stage){position:fixed!important;visibility:hidden}footer,#msg,#stage #pads,#unfill{display:none!important}#stage{position:fixed!important;inset:0}#stage #view{width:100%!important;height:100%!important;min-height:0!important;object-fit:contain;background:#000}#go{position:absolute;inset:0;margin:auto;width:96px;height:96px;fill:#f2ede3;filter:drop-shadow(0 0 18px #000);pointer-events:none}` }));
+  view.after(cv); cv.insertAdjacentHTML('afterend', '<svg id="go" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2l14 8-14 8z"/></svg>'); view.setAttribute('aria-label', 'Play or pause');
+  const drop = a.blocks.find(b => b.level === 2); M.seek(drop ? drop.t - 16 * a.p : 0); let tapped = false, lock;
+  const awake = () => tapped && navigator.wakeLock?.request('screen').then(l => { lock = l; }, () => {}); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && awake());
+  view.addEventListener('click', () => { tapped = !tapped; $('go').style.display = tapped ? 'none' : ''; if (tapped) awake(); else lock?.release(); });
+  new MutationObserver(() => { if (tapped && $('play').getAttribute('aria-label') === 'Play') setTimeout(() => { if (tapped && $('play').getAttribute('aria-label') === 'Play') { $('play').click(); } }, 300); }).observe($('play'), { attributes: true, attributeFilter: ['aria-label'] });
+  place();
+}
+addEventListener('hashchange', () => (location.hash === '#master') !== ALONE && location.reload());
 (async () => {
   await wait(() => M.engine && M.a && M.engine.cuts.length); E = M.engine; a = M.a; lay();
   cv.style.cssText = 'position:absolute;pointer-events:none'; cv.setAttribute('aria-hidden', 'true'); view.after(cv); new ResizeObserver(place).observe(view); document.addEventListener('fullscreenchange', place);
   const load = E.load.bind(E), render = E.render.bind(E), rec = view.captureStream?.bind(view);
   E.load = (...v) => { E.scenes = E.scenes.filter(s => !mine?.includes(s)); load(...v); if (a !== E.a) { a = E.a; lay(); } takes = []; if (on.me && E.cuts.length) invade(); };
-  E.render = t => { const k = taken(t); if (k) { const s = mine[k.m]; x = s.c.getContext('2d'); x.clearRect(0, 0, s.c.width, s.c.height); reel(s.m, s.c.width, s.c.height, t); x = screenX; E.upload(s.tex, s.c); } render(t); if (live()) draw(t, k); if (cv.hidden === live()) place(); };
+  // Master view: Autopsy in black and red, and of the 3D only the pills (storm 1, rain 10), nothing shatters. The way in and out has to be a form that lands on the flat picture.
+  const WHOLE = { 'f-lora-shatter-cathedral': 'f-cathedral-organ', 'f-lora-shatter-ribs': 'f-ribwings-sworddove', 'f-lora-pump-shatter': 'f-lora-beat' };
+  const only = () => { if (!LIVE) E.set.look = 1; if (!E.cuts.whole) { E.cuts.whole = true; for (const c of E.cuts) { const f = WHOLE[E.scenes[c.s]?.file], i = f ? E.scenes.findIndex(s => s.file === f) : -1; if (i >= 0) c.s = i; } } const w = E.away; if (w?.parts && !w.mine) { w.mine = true; w.parts.forEach((p, i) => { p.form = p.first || p.last || i % 2 ? 1 : 10; }); w.parts.forEach((p, i) => { p.next = p.last ? -1 : w.parts[i + 1].form; }); } };
+  E.render = t => { E.whole = WALL; if (E.solid) E.solid.trick.still = WALL; if (WALL) only(); const k = taken(t); if (k) { const s = mine[k.m]; x = s.c.getContext('2d'); x.clearRect(0, 0, s.c.width, s.c.height); reel(s.m, s.c.width, s.c.height, t); x = screenX; E.upload(s.tex, s.c); } render(t); if (live()) draw(t, k); if (cv.hidden === live()) place(); };
   // Offline render: every shot on screen is unpacked before the frame is drawn, so nothing depends on speed.
-  M.shot = async t => {
-    const k = taken(t), names = [...(on.desk ? desk(t).pos.map(p => p[4]) : []), k && mine[k.m].m].flatMap(n => n === 'strip' ? PASS : packs[n] ? [n] : []);
-    await E.prepare(t, 0); for (const n of new Set(names)) while (shot(n, t)?.[1] !== at(t)) await new Promise(r => setTimeout(r)); E.render(t); return (live() ? cv : view).toDataURL('image/jpeg', .94);
+  M.shot = async (t, q = .94) => { // q 1 keeps full colour (4:4:4)
+    const k = taken(t), names = [...(WALL ? SLICES.map(s => s[4]) : []), ...(on.desk ? desk(t).pos.map(p => p[4]) : []), k && mine[k.m].m].flatMap(n => n === 'strip' ? PASS : packs[n] ? [n] : []);
+    await E.prepare(t, 0); for (const n of new Set(names)) while (shot(n, t)?.[1] !== at(t)) await new Promise(r => setTimeout(r)); E.render(t); return (live() ? cv : view).toDataURL('image/jpeg', q);
   };
   if (rec) view.captureStream = n => live() ? cv.captureStream(n) : rec(n);
   const set = Object.assign(document.createElement('div'), { className: 'set' }); set.setAttribute('role', 'group'); set.setAttribute('aria-label', 'Behind the scenes');
-  for (const [k, name] of [['desk', 'BTS'], ['me', 'Zak'], ['bw', 'B/W']]) { const b = Object.assign(document.createElement('button'), { textContent: name, onclick: () => { on[k] = !on[k]; b.setAttribute('aria-pressed', on[k]); if (k === 'me') document.querySelector('[data-dir][aria-pressed=true]').click(); else again(); } }); b.setAttribute('aria-pressed', on[k]); set.append(b); }
+  for (const [k, name] of [['desk', 'BTS'], ['me', 'Zak'], ['bw', 'B/W']]) { const b = Object.assign(document.createElement('button'), { textContent: name, onclick: () => { on[k] = !on[k]; b.setAttribute('aria-pressed', on[k]); if (k === 'me') document.querySelector('[data-dir][aria-pressed=true]').click(); else again(); } }); b.dataset.k = k; b.setAttribute('aria-pressed', on[k]); set.append(b); }
   const again = () => E.lastT >= 0 && E.render(E.lastT); $('play').after(set);
+  // The last frame shape: every panel at once. It opens in Autopsy, black and red; any other shape puts back what was there.
+  const swatches = async () => { if (swatch.length) return; const l = await Promise.all(LOOK9.map(async n => { const m = new Image(); m.src = `media/look-${n}.jpg`; await m.decode(); return m; })); if (!swatch.length) swatch.push(...l); };
+  const size = E.resize.bind(E), tap = s => document.querySelector(s)?.click(), settle = () => { for (const ms of [50, 300, 900]) setTimeout(() => $('play').getAttribute('aria-label') === 'Play' && again(), ms); }; let before = null;
+  E.resize = (w, h) => LIVE ? size(...(sharp === 1 ? [1080, 610] : [864, 488])) : size(w, h);
+  const toggle = want => { for (const b of set.children) if (on[b.dataset.k] !== want[b.dataset.k]) b.click(); }, wipeShots = () => { for (const k in open) delete open[k]; };
+  const mb = Object.assign(document.createElement('button'), { title: 'Master view', onclick: () => master() }), icon = document.createElement('i'); mb.setAttribute('aria-label', 'Master view'); mb.setAttribute('aria-pressed', false);
+  icon.style.cssText = 'width:12px;height:20px;background:linear-gradient(currentColor 0 0) 0 5px/100% 2px no-repeat,linear-gradient(currentColor 0 0) 0 10px/100% 2px no-repeat,linear-gradient(currentColor 0 0) 50% 100%/2px 5px no-repeat'; mb.append(icon); $('shape').append(mb);
+  function master() {
+    if (LIVE) return; tap('#shape [data-k="9:16"]'); before = { on: { ...on }, look: document.querySelector('#looks [aria-pressed=true]')?.title || 'Auto' }; LIVE = WALL = true; wipeShots(); swatches().then(settle);
+    toggle({ desk: true, bw: false, me: true }); tap('#looks [title=print]'); E.away = null; E.resize(); for (const b of $('shape').children) b.setAttribute('aria-pressed', b === mb); place(); again(); settle();
+  }
+  $('shape').addEventListener('click', e => { const b = e.target.closest('button'); if (!LIVE || !b || b === mb || $('rec').getAttribute('aria-pressed') === 'true') return; LIVE = WALL = false; wipeShots(); mb.setAttribute('aria-pressed', false); E.away = null; toggle(before.on); tap(`#looks [title="${before.look}"]`); settle(); }, true); // before the shape itself changes
   document.querySelector('#shape [data-k="9:16"]').click(); document.querySelector('#looks [title=Auto]').click(); document.querySelector('[data-dir=autopsy]').click(); place(); M.bts = { on, graph: (k, c, t) => { x = c.getContext('2d'); graph(k, c.width, c.height, t); x = screenX; }, get takes() { return takes; }, cv };
   quads = await fetch('media/desk-quads.json').then(r => r.json());
   comfy = await fetch('media/comfy.json').then(r => r.json());
+  shots.names = await fetch('media/shots.json').then(r => r.json()); shots.img.src = 'media/shots.webp'; await shots.img.decode(); bricks.src = 'media/tiles.png'; await bricks.decode();
+  if (ALONE) { master(); stage(); }
   for (const k of [...ME, ...PASS]) packs[k] = (await fetch(`media/bts-${k}.json`).then(r => r.json())).frames.map(f => new Blob([Uint8Array.from(atob(f), c => c.charCodeAt(0))], { type: 'image/webp' }));
-  M.btsReady = true; again();
+  if (WALL) await swatches();
+  M.btsReady = true; again(); if (ALONE) for (const ms of [200, 600, 1500]) setTimeout(() => $('play').getAttribute('aria-label') === 'Play' && again(), ms); // the still picture waits for its shots
 })().catch(e => { M.btsError = e.message; console.error('bts', e); });

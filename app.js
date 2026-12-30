@@ -1,6 +1,6 @@
 import { Solid } from './solid.js';
-import { doubts, Engine, analyse, DIRECTIONS, LOOKS } from './engine.js';
-import { SCENES, CHAINS, CLIPS, BOARD, MOOD, DIRS, WORDS, SIGNS, EXTRA, DOUBTS, SHADE } from './show.js';
+import { doubts, Engine, analyse, DIRECTIONS, LOOKS, SCREENS, GLASS } from './engine.js';
+import { SCENES, CHAINS, CLIPS, BOARD, MOOD, DIRS, WORDS, SIGNS, EXTRA, DOUBTS, SHADE, VOX, PHASE } from './show.js';
 const $ = id => document.getElementById(id), say = s => { $('msg').textContent = s; };
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const q = new URLSearchParams(location.search), hd = q.has('hd') ? 'hd/' : '';
@@ -48,6 +48,7 @@ async function play() {
 }
 const toggle = () => playing ? stop() : play().catch(e => say(e.message));
 function seek(t) { const p = playing; if (p) stop(); at = Math.min(Math.max(0, t), (song?.duration || 1) - .2); if (p) play(); else still(); drawHead(); }
+M.seek = seek;
 const still = async () => { if (!E?.cuts.length || playing) return; const t = at; await E.prepare(t, 0); if (t === at && !playing) { E.render(Math.max(0, t - .02)); E.render(t); } };
 $('play').onclick = $('view').onclick = toggle;
 const reseed = () => { seed = 1 + Math.floor(Math.random() * 9971); pickDir(dir); }; $('seed').onclick = reseed;
@@ -73,7 +74,10 @@ addEventListener('resize', () => a && drawLine());
 // ---------- controls ----------
 const look = k => { const was = shade; shade = k === -2; E.set.look = Math.max(-1, k); [...$('looks').children].forEach((b, i) => b.setAttribute('aria-pressed', i - 2 === k)); if (a && shade !== was) { load(); drawLine(); } still(); }; // -2 any medium on any cut, -1 the direction picks
 [['Shuffle', -2], ['Auto', -1], ...LOOKS.map((n, i) => [n, i])].forEach(([n, i]) => { const b = el('button', { onclick: () => look(i), title: n, textContent: i < 0 ? n : '' }); b.setAttribute('aria-label', n + ' look'); if (i >= 0) b.style.backgroundImage = `url(media/look-${n}.jpg)`; $('looks').append(b); });
-const KNOBS = { motion: ['Kick', 0, 2], bloom: ['Glow', 0, 2], strobe: ['Strobe', 0, 1], boxes: ['Scanner', 0, 1, 1], edge: ['Edges', 0, 2], grain: ['Grain', 0, 1.5], logo: ['Logo', 0, 1, 1], words: ['Words', 0, 1, 1], solid: ['3D', 0, 1, 1], him: ['Him', 0, 1, 1], ai: ['Machine', 0, 1] };
+const glass = k => { E.set.screen = k; [...$('screens').children].forEach((b, i) => b.setAttribute('aria-pressed', i === k)); const q = E.set.glass[k];
+  $('glass').replaceChildren(...q.map((v, i) => { const s = el('input', { type: 'range', min: i === 6 ? .5 : 0, max: i === 6 ? 3 : 2, step: .05, value: v, oninput: () => { q[i] = +s.value; still(); } }); return el('label', {}, GLASS[i], s); })); still(); };
+SCREENS.forEach((n, i) => $('screens').append(el('button', { onclick: () => glass(i), textContent: n })));
+const KNOBS = { motion: ['Kick', 0, 2], bloom: ['Glow', 0, 2], strobe: ['Strobe', 0, 1], boxes: ['Scanner', 0, 1, 1], edge: ['Edges', 0, 2], grain: ['Grain', 0, 1.5], logo: ['Logo', 0, 1, 1], vocal: ['Vocals', 0, 1, 1], words: ['Words', 0, 1, 1], solid: ['3D', 0, 1, 1], him: ['Him', 0, 1, 1], ai: ['Machine', 0, 1] };
 function tray() { $('tray').replaceChildren(...all.map(s => { const b = el('button', { onclick: () => { if (s.on && all.filter(x => x.on).length < 2) return; s.on = !s.on; mix(); } }); b.style.backgroundImage = `url("${s.thumb}")`; b.setAttribute('aria-pressed', s.on); b.setAttribute('aria-label', s.name); return b; })); }
 function mix() { E.scenes = all.filter(s => s.on); load(); tray(); drawLine(); still(); }
 
@@ -143,8 +147,9 @@ M.shot = async t => { await E.prepare(t, 0); E.render(t); return $('view').toDat
   M.warm = Promise.all([fetch('media/solids.json').then(r => r.json()), img('media/ball.jpg'), fetch('media/pills.json').then(r => r.json())]).then(([j, w, pills]) => { const g = E.gl, tex = E.texture(), o = new Solid(g, E.prog); E.upload(tex, w); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR); g.generateMipmap(g.TEXTURE_2D); o.ball = tex; o.load(j); o.trick.load(pills); o.warm({ tiles: E.logo, field: () => o.skin }); E.solid = o; M.solids = true; }); M.warm.catch(e => console.warn('3d', e.message));
   img('media/tiles.png').then(w => { const g = E.gl, tex = E.texture(); g.bindTexture(g.TEXTURE_2D, tex); g.texImage2D(g.TEXTURE_2D, 0, g.R8, g.RED, g.UNSIGNED_BYTE, w); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR); g.generateMipmap(g.TEXTURE_2D); E.tiles = tex; }).catch(() => {}); // the bricks shadows are built from
   img('media/words.png').then(w => { const g = E.gl, tex = E.texture(); g.bindTexture(g.TEXTURE_2D, tex); g.texImage2D(g.TEXTURE_2D, 0, g.R8, g.RED, g.UNSIGNED_BYTE, w); E.words = { tex, list: WORDS, signs: SIGNS.length, doubts: doubts(WORDS, SIGNS, EXTRA, DOUBTS), rows: Math.ceil((WORDS.flat().length + 2 * SIGNS.length + EXTRA.length) / 8) }; }).catch(() => {});
+  img('media/voice.png').then(w => { const g = E.gl, tex = E.texture(); g.bindTexture(g.TEXTURE_2D, tex); g.pixelStorei(g.UNPACK_ALIGNMENT, 1); g.texImage2D(g.TEXTURE_2D, 0, g.R8, g.RED, g.UNSIGNED_BYTE, w); g.pixelStorei(g.UNPACK_ALIGNMENT, 4); E.speak(VOX, a, PHASE, tex); }).catch(() => {});
   img('media/brain.jpg').then(b => { const g = E.gl, t = E.texture(); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, true); E.upload(t, b); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false); g.generateMipmap(g.TEXTURE_2D); E.brain = t; }).catch(() => {}); // the node graphs it was made with, for the scans
-  at = 163.2; look(-2); mix(); pickDir(dir); loop();
+  at = 163.2; look(-2); glass(E.set.screen); mix(); pickDir(dir); loop();
   M.packs = (async () => { const fj = await fetch('media/feed.json').then(r => r.json()); E.feed.takes = fj.takes.map(t => ({ raw: t.raw, pack: blobs(t.frames), bmp: new Map(), busy: new Map() })); const f = all.filter(s => s.pack); for (const [i, s] of f.entries()) { say(`Loading morphs ${i + 1}/${f.length}`); await unpack(s).catch(e => { all.splice(all.indexOf(s), 1); console.warn('skipped', e.message); }); } mix(); say(''); })();
   await M.packs; M.ready = true;
 })().catch(e => { M.error = e.message; console.error(e); say(e.message); });

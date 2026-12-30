@@ -4,6 +4,10 @@ const FPS = 60, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 import { Solid, FORMS, plan, leave } from './solid.js';
 const SLABBED = FORMS.indexOf('slab'), DIVE = FORMS.indexOf('dive');
 const rng = s => () => ((s = Math.imul(s ^ s >>> 15, 1 | s) + 0x6D2B79F5 | 0), ((s ^ s >>> 14) >>> 0) / 4294967296);
+// What the finished picture is shown on. Goes over any look.
+// what each screen can be turned up or down in, and where it starts: scanlines, depth of the glass, colour, glow, noise, wobble, size of its grid
+export const GLASS = ['Scanlines', 'Depth', 'Colour', 'Glow', 'Noise', 'Wobble', 'Size'], GLASS0 = [[], [1, 1, 1, 1, 0, 0, 1], [1, 0, 1, 0, 1, 1, 1], [0, 0, 1, 1, 0, 0, 1], [0, 0, 1, 1, 0, 0, 1], [1, 0, 1, 0, 1, 1, 1]];
+export const SCREENS = ['Clean', 'CRT', 'VHS', 'LCD', 'LED', 'Signal'];
 export const LOOKS = ['film', 'print', 'trace', 'thermal', 'night', 'bit', 'bw', 'red', 'bone'];
 
 // ---------- audio ----------
@@ -465,6 +469,42 @@ const LV = `#version 300 es
 in vec2 p; void main(){gl_Position=vec4(p*2.-1.,0.,1.);}`, LF = `#version 300 es
 precision mediump float; uniform vec4 uC; out vec4 o; void main(){o=uC;}`;
 
+// Last pass over everything, bricks and 3D too: the sung word, then the screen it is all shown on.
+const FINISH = `#version 300 es
+precision highp float; in vec2 v; out vec4 o; uniform sampler2D uS,uV; uniform vec2 uRes; uniform float uT,uKick,uPunch,uBend,uF[7]; uniform int uScreen,uStyle; uniform vec2 uCell;
+${NOISE}
+const vec3 RED=vec3(.882,.024,0.),BONE=vec3(.95,.93,.89),INK=vec3(.02,0.,0.);
+float lum(vec3 c){return dot(c,vec3(.3,.59,.11));}
+vec3 P(vec2 u){ // the picture with the word on it
+  vec3 c=textureLod(uS,clamp(u,0.,1.),0.).rgb; if(uStyle==0) return c;
+  vec2 q=(u-.5)/(uPunch*vec2(.89,min(.86,1.15*uRes.x/uRes.y)))+.5; float a=0.; if(q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.) a=smoothstep(.35,.65,textureLod(uV,(uCell+vec2(q.x,1.-q.y))/vec2(4.,1.),0.).r); float l=lum(c);
+  if(uStyle==1) return mix(c*.38,BONE,a);               // bone over the picture
+  if(uStyle==2) return mix(mix(BONE,c,.16)*(.72+.28*smoothstep(.02,.4,l)),INK,a); // ink on a pale print of it
+  if(uStyle==3) return mix(c*.07,mix(RED,BONE,smoothstep(.12,.55,l)),a); // the picture only lives inside the letters
+  return mix(RED,INK,a); }
+vec3 soft(vec2 u,float r){ vec2 e=r/uRes; return (P(u+e*vec2(1.,.4))+P(u+e*vec2(-.4,1.))+P(u+e*vec2(-1.,-.4))+P(u+e*vec2(.4,-1.)))*.25; }
+vec2 W(vec2 q){ vec2 d=q*2.-1.; q=(d*(1.+uF[1]*uBend*d.yx*d.yx*vec2(.035,.045)))*.5+.5; if(uScreen!=2&&uScreen!=5) q.x+=(n(vec2(floor(q.y*240.)*.21,floor(uT*30.)*.7))-.5)*.012*uF[5]; return q; } // glass bulge, plus a wobble for the screens without one of their own
+void main(){ if(uScreen==0){ o=vec4(clamp(P(v),0.,1.),1.); return; }
+  vec2 px=gl_FragCoord.xy,d=v*2.-1.,u=W(v); float U=max(1.,floor(min(uRes.x,uRes.y)/360.*uF[6]+.5)),B=min(1.,uF[1]*uBend),R=18.*max(1.,floor(min(uRes.x,uRes.y)/360.+.5))*B; vec2 e=abs((d*(1.+uF[1]*uBend*d.yx*d.yx*vec2(.035,.045)))*.5)*uRes-uRes*.5+R; float in_=B>0.?1.-smoothstep(-1.5,1.5,length(max(e,0.))+min(max(e.x,e.y),0.)-R):1.; vec3 c; // U: one step of a screen's own grid, whole pixels so it never shimmers
+  if(uScreen==1){ // tube: bulging glass, a beam that swells where it is bright, slot mask, glow in the glass, guns that slip on the kick
+    float g=(.8+2.6*uKick)*uF[2]*U/uRes.x,p=2.*U,y=u.y*uRes.y/p,row=(floor(y)+.5)*p/uRes.y; u.y=mix(u.y,row,.6); c=vec3(P(u+vec2(g,0.)).r,P(u).g,P(u-vec2(g,0.)).b);
+    float w=fract(y)-.5; c*=pow(mix(exp(-w*w*9.),1.,.25+.55*clamp(lum(c)*1.2,0.,1.)),uF[0]); int k=int(mod(floor(px.x/max(1.,U*.5)),3.)); c*=mix(vec3(.84),vec3(1.24),vec3(k==0,k==1,k==2));
+    c=c*1.28+(soft(u,7.*U)*.16+soft(u,18.*U)*.12)*uF[3]; c*=1.+.05*smoothstep(.12,0.,abs(fract(u.y+uT*.11)-.5)); }
+  else if(uScreen==2){ // tape: sharp grey, colour smeared late to the right, lines that wobble, torn foot
+    float f=floor(uT*30.),LN=240./uF[6],ln=floor(v.y*LN),foot=smoothstep(.045,0.,v.y); u.x+=uF[5]*((n(vec2(ln*.21,f*.7))-.5)*.0035+(h(vec2(ln,f))-.5)*.012*uKick+foot*(.05+.05*n(vec2(ln*.5,f))));
+    float y=lum(P(u))*.62+lum(P(u-vec2(1.6*U/uRes.x,0.)))*.38; vec3 s=vec3(0.); for(int i=0;i<6;i++) s+=P(u-vec2((3.+5.*float(i))*U/uRes.x,.002)); s/=6.; c=y+(s-lum(s))*1.25*uF[2]; c=c*.94+.035; float r=h(vec2(floor(px.x/(5.*U)),ln)+f); c+=uF[4]*(step(.985-.2*foot,r)*.16+(h(px+f)-.5)*.09); c*=1.-uF[0]*.17*(1.-sin(v.y*LN*6.2832)); }
+  else if(uScreen==3){ // panel, camera held right against it: every pixel is three bars
+    float g=6.*U; vec2 q=px/g,i=floor(q),z=fract(q); c=P(W((i+.5)*g/uRes)); vec3 b=smoothstep(.17,.10,abs(z.x-vec3(.18,.5,.82)))*smoothstep(.5,.40,abs(z.y-.5)); c=pow(c,vec3(.85))*b*2.1+soft(u,6.*U)*.22*uF[3]; }
+  else if(uScreen==4){ // festival wall: round lamps, dark seams between cabinets, one tired cabinet
+    float g=7.*U; vec2 i=floor(px/g),z=fract(px/g)-.5,k=floor(i/24.); vec3 s=P(W((i+.5)*g/uRes)); c=s*smoothstep(.46,.30,length(z))*1.7+s*.10+soft(u,9.*U)*.14*uF[3]; vec2 seam=mod(i,24.); c*=(seam.x<.5||seam.y<.5?.72:1.)*(.92+.1*h(k)); }
+  else if(uScreen==5){ // aerial falling off the roof: rows lose sync on the kick, a ghost to the right, snow
+    float f=floor(uT*24.),LN=180./uF[6],ln=floor(v.y*LN),tear=step(.72,n(vec2(floor(v.y*9.),f)))*uKick*uF[5]; u.x=fract(u.x+(n(vec2(ln*.15,f))-.5)*(.006*uF[5]+.10*tear)+.12*tear*(h(vec2(floor(v.y*9.),f))-.5)); u.y=fract(u.y+.03*uF[5]*step(.97,h(vec2(floor(uT*3.),4.)))); c=P(u)*.82+P(fract(u-vec2(.022,0.)))*.26; float s=h(floor(px/U)+f*vec2(13.,7.)); c=mix(c,vec3(s),min(.9,(.13+.30*tear)*uF[4])); c*=1.-uF[0]*.15*(1.-sin(v.y*LN*6.2832)); }
+  if(uScreen>2) c=max(mix(vec3(lum(c)),c,uF[2]),0.); // the same controls for the screens that have none built in
+  if(uScreen==3||uScreen==4){ c*=1.-uF[0]*.3*(1.-sin(px.y/U*1.5708)); } else if(uScreen!=1) c+=soft(u,12.*U)*.4*uF[3];
+  if(uScreen!=2&&uScreen!=5) c+=(h(floor(px/U)+floor(uT*24.)*vec2(13.,7.))-.5)*.3*uF[4];
+  c*=in_*(1.-.35*dot(d*.72,d*.72)*.6*uF[1]);
+  o=vec4(clamp(c,0.,1.),1.); }`;
+
 const ECHO = `#version 300 es
 precision highp float; in vec2 v; out vec4 o; uniform sampler2D uS; uniform float uRot,uId,uFlip;
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -524,7 +564,7 @@ export class Engine {
     const gl = this.gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, alpha: false });
     if (!gl) throw new Error('This browser has no WebGL2.');
     this.canvas = canvas; this.scenes = []; this.cuts = []; this.lastT = -1;
-    this.set = { motion: 1, strobe: .8, boxes: 1, edge: 1, grain: .55, bloom: 1, logo: 1, words: 1, solid: 1, him: 1, ai: .7, look: -1 };
+    this.set = { motion: 1, strobe: .8, boxes: 1, edge: 1, grain: .55, bloom: 1, logo: 1, words: 1, solid: 1, him: 1, vocal: 1, ai: .7, look: -1, screen: 1, glass: GLASS0.map(q => [...q]) };
     const prog = (v, f) => {
       const P = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const S = gl.createShader(t); gl.shaderSource(S, s); gl.compileShader(S); if (!gl.getShaderParameter(S, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(S)); gl.attachShader(P, S); }
       gl.bindAttribLocation(P, 0, 'p'); gl.linkProgram(P); const u = {};
@@ -580,7 +620,24 @@ export class Engine {
     let e = set.solid ? leave(beat, this.away.parts) : null; const f = Math.min(a.kick.length - 1, Math.floor(t * FPS));
     if (e?.form === SLABBED) { const t0 = a.phase + e.at * a.p, t1 = t0 + e.len * a.p; if (this.cuts.some(c => c.t < t1 && c.t + c.len > t0 && !this.scenes[c.s].shade)) e.form = DIVE; } // only a clean silhouette can be cut out
     if (e) (this.solid ||= new Solid(gl, this.prog)).draw(e, { beat, drive: this.drive(t), kick: a.kick[f], asp: W / H, W, H, motion: set.motion, tiles: this.tiles, field: () => this.shT === t ? this.sh.now.t : this.flood(this.clean.src, this.clean.carve, 'cut') });
-    if (this.stage) this.panels(beat);
+    this.finish(t); if (this.stage) this.panels(beat);
+  }
+  // The word being sung right now. Up on the consonant, gone when the next one comes or its breath runs out.
+  sung(t) {
+    const { a, vox } = this; if (!this.set.vocal || !vox || vox.a !== a) return null; const k = t - vox.shift + .008, i = vox.list.findLastIndex(q => q[0] <= k); if (i < 0) return null;
+    const [at, w, phrase, solo] = vox.list[i], age = k - at, end = vox.list[i + 1]?.[0] ?? 1e9; return age < Math.min(.36, end - at) ? { w, age, phrase, solo } : null;
+  }
+  // list: [second, word]. A phrase starts after a breath, or when CLICK comes round again.
+  speak(list, a, phase, tex) {
+    let p = 0, n = 0; const l = list.map(([t, w], i) => { const q = list[i - 1]; if (!q || t - q[0] > 1.2 || w === 0 && q[1] !== 0) p++; return [t, w, p, false]; }); for (const q of l) q[3] = l.filter(x => x[2] === q[2]).length === 1;
+    let d = (a.phase - phase) % a.p; if (d > a.p / 2) d -= a.p; if (d < -a.p / 2) d += a.p; this.vox = { a, list: l, tex, shift: Math.abs(d) < .09 ? d : 0 };
+  }
+  finish(t) {
+    const { gl, a, set } = this, s = this.sung(t); if (!s && !set.screen) return; const W = this.canvas.width, H = this.canvas.height, P = this.pF ||= this.prog(VS, FINISH), u = P.u, F = (k, v) => gl.uniform1f(u[k], v);
+    this.done ||= this.texture(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, s ? this.vox.tex : this.logo); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.done);
+    if (this.doneW !== W || this.doneH !== H) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, W, H, 0, gl.RGB, gl.UNSIGNED_BYTE, null); this.doneW = W; this.doneH = H; } gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, W, H);
+    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.useProgram(P.P); gl.uniform1i(u.uS, 0); gl.uniform1i(u.uV, 1); gl.uniform2f(u.uRes, W, H); F('uT', t); F('uKick', a.kick[Math.min(a.kick.length - 1, Math.floor(t * FPS))] * set.motion); F('uBend', this.stage ? 0 : 1); gl.uniform1i(u.uScreen, set.screen); if (set.screen) gl.uniform1fv(u['uF[0]'], set.glass[set.screen]);
+    gl.uniform1i(u.uStyle, s ? s.solo ? [4, 3][s.phrase % 2] : [1, 3, 2][s.phrase % 3] : 0); if (s) { F('uPunch', 1 + .24 * Math.exp(-s.age * 26)); gl.uniform2f(u.uCell, s.w, 0); } this.draw(P, [0, 0, 1, 1]);
   }
   // A real rig: only the screens light up, one picture runs behind all of them. In some loud bars they come on one after another.
   panels(beat) {
@@ -611,7 +668,7 @@ precision highp float; in vec2 v; out vec4 o; uniform vec4 uL[24]; uniform int u
     else if (this.wayIn && into < a.p) { const x = hops(into / a.p, 4); ridecam = lens(this.wayIn, x, 3.6 ** (1 - x)); }
     const look4 = !ridecam && !c.tile && set.ai && !this.wayOut ? this.gaze(i, c, into / a.p, ride) : null; if (look4) ridecam = look4.view;
     const nx = this.cuts[i + 1], sn = nx && !this.wayOut && !nx.flow && !c.flow ? this.scenes[nx.s] : null, left = c.t + c.len - t, tick = Math.floor((t - a.phase) / a.p * 4 + 1e-6), peek = set.ai && !c.tile && sn && left < a.p && into > c.len * .6 && !(meltLen && into < meltLen) ? (1 - left / a.p) * .34 * set.ai : 0, B = peek ? sn : sb, bc = peek ? nx : b;
-    const bt = (t - a.phase) / a.p + 1e-6, can = this.tiles && gl.getExtension('EXT_color_buffer_float'), T = !can ? 0 : c.tile || (s.shade && !c.him && !a.blocks.some(x => x.drop && Math.abs(t - x.t) < 4 * a.p) ? slip(bt, c.level) : 0);
+    this.brickNow = 0; const bt = (t - a.phase) / a.p + 1e-6, can = this.tiles && gl.getExtension('EXT_color_buffer_float'), T = !can ? 0 : c.tile || (s.shade && !c.him && !a.blocks.some(x => x.drop && Math.abs(t - x.t) < 4 * a.p) ? slip(bt, c.level) : 0);
     // pass 1: warped scene + feedback
     const [dst, prev] = this.fb; this.fb.reverse();
     let P = this.pS, u = P.u; gl.useProgram(P.P); gl.bindFramebuffer(gl.FRAMEBUFFER, dst.f); gl.viewport(0, 0, W, H);
@@ -639,8 +696,8 @@ precision highp float; in vec2 v; out vec4 o; uniform vec4 uL[24]; uniform int u
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.t); gl.uniform1i(u.uS, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.logo); gl.uniform1i(u.uLogo, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.mask[1].t); gl.uniform1i(u.uM, 2);
     const beat = (t - a.phase) / a.p, bf = beat - Math.floor(beat), bar = ((Math.floor(beat) % 4) + 4) % 4, F2 = (k, v) => gl.uniform1f(u[k], v);
-    const nb = a.blocks.find(x => x.drop && t > x.t - 4 * a.p && t < x.t + 4 * a.p), bursts = nb && set.strobe > .5, drops = a.blocks.filter(x => x.drop), nth = drops.indexOf(nb), doom = nb && t < nb.t ? 1 + (nth === drops.length - 1 ? 2 : nth % 2) : 0, crest = set.logo && !doom ? mark(beat) : 0, said = set.words && this.words && !crest ? whisper(beat, this.words.list, c.level, doom, this.words.signs, this.words.doubts) : null, burst = set.strobe > .5 && !said?.loud ? strobe(beat, bursts, c.level) : 0;
-    const herd = set.ai && !bursts && !run.g ? pack(s.file || '', (t - c.t) / a.p + 1e-6, c.len / a.p, c.join) : -1, ev = herd >= 0 ? { kind: 12, p: herd, seed: c.seed, act: 0, flip: 0 } : temper(beat + 1e-6, c.level, set.ai && !bursts && !run.g ? Math.min(1, d.wild * (.3 + set.ai)) : 0, c, s.own), flip = ev.flip && set.strobe > .1 && bf * a.p * 60 < ev.frames ? ev.flip : 0;
+    const nb = a.blocks.find(x => x.drop && t > x.t - 4 * a.p && t < x.t + 4 * a.p), bursts = nb && set.strobe > .5, drops = a.blocks.filter(x => x.drop), nth = drops.indexOf(nb), doom = nb && t < nb.t ? 1 + (nth === drops.length - 1 ? 2 : nth % 2) : 0, sung = this.sung(t), crest = set.logo && !doom && !sung ? mark(beat) : 0, said = set.words && this.words && !crest && !sung ? whisper(beat, this.words.list, c.level, doom, this.words.signs, this.words.doubts) : null, burst = set.strobe > .5 && !said?.loud && !sung ? strobe(beat, bursts, c.level) : 0;
+    const herd = set.ai && !bursts && !run.g ? pack(s.file || '', (t - c.t) / a.p + 1e-6, c.len / a.p, c.join) : -1, ev = herd >= 0 ? { kind: 12, p: herd, seed: c.seed, act: 0, flip: 0 } : temper(beat + 1e-6, c.level, set.ai && !bursts && !run.g ? Math.min(1, d.wild * (.3 + set.ai)) : 0, c, s.own); if (this.whole && ev.kind === 4) ev.kind = 2; const flip = ev.flip && set.strobe > .1 && bf * a.p * 60 < ev.frames ? ev.flip : 0;
     const split = set.look < 0 && !flip && !run.g ? c.split || 0 : 0, da = this.drive(c.t), sweep = -.02 + 1.04 * clamp((D - da) / (this.drive(c.t + c.len) - da || 1));
     if (flip === 1) { ev.kind = 1; ev.p = .5; } else if (flip && flip < 12) look = flip === look ? TOPO : flip;
     if (said?.shades) look = 6;
@@ -676,7 +733,7 @@ precision highp float; in vec2 v; out vec4 o; uniform vec4 uL[24]; uniform int u
   }
   shadow(t, i, c, src, kind, carve, rect = [0, 0, 1, 1], view = rect) {
     const { gl, a, set } = this, W = this.canvas.width, H = this.canvas.height, asp = W / H, beat = (t - a.phase) / a.p + 1e-6, bf = beat - Math.floor(beat), f = Math.min(a.kick.length - 1, Math.floor(t * FPS)), hot = c.level === 2;
-    const S = this.fields(), hit = set.words ? outburst(beat) : null; if (hit) kind = 1; const again = this.shT === t && this.shOf === i; if (this.shOf !== i) { this.shMelt = this.shOf === i - 1 && !c.join && Math.abs(t - this.shT) < .2; [S.now, S.was] = [S.was, S.now]; this.shOf = i; } this.shT = t;
+    const S = this.fields(), hit = set.words ? outburst(beat) : null; if (hit) kind = 1; if (this.whole && kind === 9) kind = 2; /* master view: pills, no eyeballs */ this.brickNow = kind; const again = this.shT === t && this.shOf === i; if (this.shOf !== i) { this.shMelt = this.shOf === i - 1 && !c.join && Math.abs(t - this.shT) < .2; [S.now, S.was] = [S.was, S.now]; this.shOf = i; } this.shT = t;
     if (!again) this.flood(src, carve, 'now');
     const P = this.pB, u = P.u, F = (k, v) => gl.uniform1f(u[k], v), m = clamp((t - c.t) / a.p / (c.drop ? .5 : 1.25)), nb = a.blocks.find(x => x.drop && t > x.t - 4 * a.p && t < x.t + 4 * a.p), only = set.look === 6 || set.look === 8 ? [5, 3] : set.look === 7 ? [1, 4] : hot ? [2, 1, 0, 4, 3, 1] : [0, 1, 4, 0, 2, 1], n = Math.floor(beat / (nb ? 8 : hot ? 2 : 4)) + Math.floor(c.seed);
     gl.useProgram(P.P); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); [[S.now.t, u.uC], [S.was.t, u.uH], [this.tiles, u.uT]].forEach(([x, l], n) => { gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, x); gl.uniform1i(l, n); });
